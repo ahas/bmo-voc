@@ -3,6 +3,7 @@
 //! and each side's read mark.
 
 use std::path::{Path as FilePath, PathBuf};
+use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::multipart::{Field, MultipartRejection};
@@ -17,6 +18,7 @@ use crate::access::{Caller, caller, upstream};
 use crate::app::App;
 use crate::error::ApiError;
 use crate::events::{ANSWERED, CHANGED, FOLLOWED, RECEIVED};
+use crate::notices;
 use crate::peers;
 use crate::store::{self, Filter, Head, Sent, fresh_id, moment};
 use crate::wire::{
@@ -308,6 +310,7 @@ pub(super) async fn send(
       kind,
     },
   );
+  notices::tell_received(Arc::clone(app), sent.clone());
   Ok((StatusCode::CREATED, Json(whole(app, &sent.id, caller.side)?)).into_response())
 }
 

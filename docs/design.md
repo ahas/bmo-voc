@@ -83,6 +83,22 @@ readers the manifest names for its kind:
 
 A state change rings nobody; the sender reads it on the report and in the unread count. A notice opens the report.
 
+A console notice reaches only a reader whose console is open or whose browser takes its pushes, so **a report
+received is also told to the platform's owner in his room**, where the administrator answers what the platform
+tells him. The unit queues it with the receiver as a quiet instruction in the owner's private room, the road a unit
+outside the job queue tells the owner a fact by (the receiver's `docs/voiced-notices.md`, 「Delivery」), and the agent
+answering that room says it in the room's own voice. What it is told is a fact, its next step and its reason:
+
+- **the fact:** a report received, with its kind, its title, the first line of its body, the sender's name and the
+  company's, and where the report opens: its screen under the console's public address, or the screen's path alone
+  where the unit is given no public address;
+- **the next step:** open the report and answer it or move its state;
+- **the reason:** no one else tells the maker a report arrived.
+
+The report is sent whether or not the notice is queued: a sender never waits on the receiver, and a receiver that
+cannot be reached or refuses leaves the report standing, the reason written on the service's log. Each report is
+told once, as it arrives; a reply or a state change is not told in a room.
+
 ## Who reads
 
 - **A sender reads their own reports alone,** by the user the console names; another's report is answered as if it

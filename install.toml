@@ -39,6 +39,7 @@ data_root = "{{data_root}}"
 
 [console]
 token = "{{token.voc.console}}"
+address = "{{input.web.public-address}}"
 
 [store]
 path = "{{data_root}}/voc/voc.db"

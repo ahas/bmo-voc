@@ -6,6 +6,7 @@ mod support;
 mod attachments;
 mod console;
 mod events;
+mod notices;
 mod openapi;
 mod reports;
 mod repository;

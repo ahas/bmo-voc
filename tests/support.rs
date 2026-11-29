@@ -1,4 +1,5 @@
-//! What the tests share: a stand-in of the account service on a loopback port, recording the calls it takes; the
+//! What the tests share: a stand-in of the account service and of the receiver on a loopback port, recording the
+//! calls and the instructions it takes; the
 //! service started over it in this process on a SQLite file and an attachments' folder in a scratch folder; and
 //! calls of its routes as a sender or the maker in the console, or the service token alone.
 
@@ -11,14 +12,18 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use bmo_voc::settings::Settings;
 use reqwest::Method;
 use serde_json::{Value, json};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 /// The stand-in's token.
 pub const PEER_TOKEN: &str = "peer-token";
+/// The receiver's token, which the data root's `env/receiver.env` names.
+pub const RECEIVER_TOKEN: &str = "receiver-token";
+/// The owner's private room the receiver names.
+pub const OWNER_ROOM: i64 = 4242;
 /// The service token.
 pub const TOKEN: &str = "service-token";
 /// The console's credential.
@@ -52,12 +57,23 @@ pub struct Call {
   pub owner_role: Option<String>,
 }
 
-/// The account service as the stand-in holds it, the calls it took, and whether it fails every read.
+/// One instruction the receiver's stand-in took: the authorization it carried and its body.
+#[derive(Clone, Debug)]
+pub struct Instruction {
+  pub authorization: Option<String>,
+  pub body: Value,
+}
+
+/// The account service as the stand-in holds it, the calls it took, and whether it fails every read; the
+/// instructions the receiver took, how many, and whether it refuses them.
 #[derive(Clone)]
 pub struct Stand {
   pub accounts: Arc<Mutex<BTreeMap<String, Account>>>,
   pub calls: Arc<Mutex<Vec<Call>>>,
   pub failing: Arc<AtomicBool>,
+  pub instructions: Arc<Mutex<Vec<Instruction>>>,
+  pub instructed: Arc<watch::Sender<usize>>,
+  pub refusing: Arc<AtomicBool>,
   pub address: String,
 }
 
@@ -70,6 +86,18 @@ impl Stand {
   /// Every read fails from now, or answers again.
   pub fn fail(&self, failing: bool) {
     self.failing.store(failing, Ordering::Relaxed);
+  }
+
+  /// The receiver refuses every instruction from now, or queues them again.
+  pub fn refuse(&self, refusing: bool) {
+    self.refusing.store(refusing, Ordering::Relaxed);
+  }
+
+  /// The instructions the receiver took, once it has taken `count`.
+  pub async fn instructions(&self, count: usize) -> Vec<Instruction> {
+    let mut taken = self.instructed.subscribe();
+    taken.wait_for(|taken| *taken >= count).await.unwrap();
+    self.instructions.lock().unwrap().clone()
   }
 
   /// The company the stand-in places `user` in, named anew.
@@ -146,6 +174,33 @@ async fn user_unit(State(stand): Shared, headers: HeaderMap, Path(user): Path<St
   Json(json!({ "user": user, "unit": company, "company": company, "path": [company] })).into_response()
 }
 
+async fn owner(headers: HeaderMap) -> Response {
+  if header(&headers, "authorization") != Some(format!("Bearer {RECEIVER_TOKEN}")) {
+    return (
+      StatusCode::UNAUTHORIZED,
+      Json(json!({ "code": "unauthorized", "error": "wrong token" })),
+    )
+      .into_response();
+  }
+  Json(json!({ "senderId": "1", "room": OWNER_ROOM })).into_response()
+}
+
+async fn instruct(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+  stand.instructions.lock().unwrap().push(Instruction {
+    authorization: header(&headers, "authorization"),
+    body,
+  });
+  stand.instructed.send_modify(|taken| *taken += 1);
+  if stand.refusing.load(Ordering::Relaxed) {
+    return (
+      StatusCode::SERVICE_UNAVAILABLE,
+      Json(json!({ "code": "not-ready", "error": "resting" })),
+    )
+      .into_response();
+  }
+  (StatusCode::CREATED, Json(json!({ "id": 1 }))).into_response()
+}
+
 /// The stand-in, listening on a fresh loopback port.
 pub async fn stand() -> Stand {
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -163,11 +218,16 @@ pub async fn stand() -> Stand {
     ]))),
     calls: Arc::new(Mutex::new(Vec::new())),
     failing: Arc::new(AtomicBool::new(false)),
+    instructions: Arc::new(Mutex::new(Vec::new())),
+    instructed: Arc::new(watch::channel(0).0),
+    refusing: Arc::new(AtomicBool::new(false)),
     address: format!("http://{}", listener.local_addr().unwrap()),
   };
   let router = Router::new()
     .route("/users/{user}", get(read_user))
     .route("/users/{user}/unit", get(user_unit))
+    .route("/owner", get(owner))
+    .route("/instructions", post(instruct))
     .with_state(stand.clone());
   tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
   stand
@@ -186,8 +246,16 @@ pub fn scratch() -> PathBuf {
   folder
 }
 
-/// Settings over the stand-in, with the store, the attachments and the console bundle in `folder`.
+/// Settings over the stand-in, with the store, the attachments and the console bundle in `folder`, and the data
+/// root's `env/receiver.env` naming the stand-in as the receiver.
 pub fn settings(stand: &Stand, folder: &FilePath) -> Settings {
+  let env = folder.join("data/env");
+  std::fs::create_dir_all(&env).unwrap();
+  std::fs::write(
+    env.join("receiver.env"),
+    format!("RECEIVER_ADDRESS={}\nRECEIVER_TOKEN={RECEIVER_TOKEN}\n", stand.address),
+  )
+  .unwrap();
   let local = format!(
     "[server]\nlisten = \"127.0.0.1:0\"\ntoken = \"{TOKEN}\"\ndata_root = \"{root}\"\n\
      [console]\ntoken = \"{CONSOLE}\"\nfolder = \"{bundle}\"\n\

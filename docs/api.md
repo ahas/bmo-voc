@@ -121,6 +121,20 @@ probe」).
 | a person's name, as a report is sent and as a reply or a state change is written | account service `GET /users/{user}`: `fullName`, or `name`, the login, where it is empty |
 | a sender's company, as a report is sent | account service `GET /users/{user}/unit`: `company`, or none where it is null or the account service answers 404 |
 
+| a report received, told to the owner | receiver `GET /owner`: `room`, the owner's private room; then receiver `POST /instructions` in that room |
+
+- **The owner's notice** (`docs/design.md`, 「Notices」) is queued after the report is written, apart from the
+  sender's request, which answers without waiting on it. The instruction names the room, `sort` `notice`,
+  `publisher` `voc`, `kind` and `summary` `voc:report-received:<reportId>`, so two reports never replace each other's
+  notice, and no `cause`, so it opens the turn of the agent answering the room as soon as it is queued. It is said as
+  a fact: `code` `voc:report-received`, `reportId`, `kind`, `title`, `line` (the body's first line that is not blank,
+  at most 200 characters, cut with `…`), `sender` (the sender's name), `company` (the company's name, or null), `open`
+  (`<console address>/voc/<reportId>`, or `/voc/<reportId>` where `[console] address` is empty), `next` and `reason`,
+  each an English sentence. The receiver's address and token are `RECEIVER_ADDRESS` and `RECEIVER_TOKEN` read from
+  the data root's `env/receiver.env` afresh for every notice, each overridden by the `[receiver]` setting that names
+  it; the token goes into the requests' authorization and nowhere else. A receiver found nowhere, not reached,
+  refusing, or naming no private room leaves the notice unqueued and a line on the service's standard error naming
+  the report and why; nothing is retried.
 - **The credentials.** The account service's are its `[server] listen` and `token` from the data root's
   `env/web.toml`, read afresh for every call, each overridden by the setting that names it. Each call carries
   the caller's `Owner-Key` and `Owner-Role` as the console handed them.
@@ -163,9 +177,11 @@ repository's `settings.toml`); then `settings.toml` and `settings.local.toml` in
 |---|---|---|
 | `server` | `listen` | where the service answers, `host:port` |
 | `server` | `token` | the service token; an empty one lets no reader of everything in |
-| `server` | `data_root` | the data root whose `env/` the account service's address and token are read from |
+| `server` | `data_root` | the data root whose `env/` the account service's and the receiver's addresses and tokens are read from |
 | `console` | `token` | the console credential; empty, no console face stands |
 | `console` | `folder` | the console bundle's built folder; one that cannot be served leaves no console face |
+| `console` | `address` | the console's public address, its scheme, public name and base path, which the owner's notice writes a report's link under (bmo-web `docs/boundary.md`, `NUXT_PUBLIC_CONSOLE_ADDRESS`); empty, the notice names the screen's path alone |
+| `receiver` | `address`, `token` | the receiver's where `env/receiver.env` is not read; empty, the file is read |
 | `store` | `path` | the SQLite file of reports, states, replies and read marks |
 | `store` | `files` | the folder of attachments' bytes |
 | `attachments` | `max_files` | how many files one report carries at most |

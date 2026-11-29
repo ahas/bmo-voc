@@ -6,8 +6,8 @@
 listen = "127.0.0.1:13134"
 # The service token a reader of everything presents. A deployment names its own; empty lets no such reader in.
 token = ""
-# The data root whose env/ the account service's address and token are read from; the deployment's conventional
-# one under the home where empty.
+# The data root whose env/ the account service's and the receiver's addresses and tokens are read from; the
+# deployment's conventional one under the home where empty.
 data_root = ""
 
 # The console bundle the service serves (docs/api.md, 「Console」).
@@ -17,6 +17,9 @@ token = ""
 # The bundle's built folder, which the browser bundle's build writes; a relative one is read from where the
 # process starts, a deployment's release. One that cannot be served leaves no console face.
 folder = "client/dist"
+# The console's public address, its scheme, public name and base path, which the owner's notice of a report writes
+# the report's link under; empty, the notice names the screen's path alone.
+address = ""
 
 [store]
 # The SQLite file of reports, their states, replies and read marks; a relative one is read from where the process
@@ -33,5 +36,11 @@ max_bytes = 10485760
 # The account service, read for a person's name and company: its base address and token where the data root's
 # env/web.toml is not to be read (empty, the file is read).
 [accounts]
+address = ""
+token = ""
+
+# The receiver, which queues the owner's notice of a report received (docs/api.md, 「Calls the voc unit makes」): its
+# base address and token where the data root's env/receiver.env is not to be read (empty, the file is read).
+[receiver]
 address = ""
 token = ""

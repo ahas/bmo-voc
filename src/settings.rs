@@ -27,6 +27,7 @@ pub struct Settings {
   pub store: Store,
   pub attachments: Attachments,
   pub accounts: Peer,
+  pub receiver: Peer,
 }
 
 /// The HTTP server.
@@ -47,6 +48,9 @@ pub struct Console {
   pub token: String,
   /// The bundle's built folder; a relative one is read from where the process starts.
   pub folder: PathBuf,
+  /// The console's public address, which the owner's notice writes a report's link under; empty, the link is
+  /// the screen's path alone.
+  pub address: String,
 }
 
 /// The store of reports and the folder of their attachments' bytes.

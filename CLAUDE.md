@@ -16,13 +16,14 @@ histories, their replies and each side's read marks — in its own SQLite store 
 - **A report carries the names it was signed with.** The sender's name and company, and each writer's name on a
   state change or a reply, are read from the account service as they are written and kept with them, so the maker
   reads a report without the sender's deployment (`docs/design.md`, 「A maker elsewhere」). A peer that does not
-  answer fails that request, saying so, and writes nothing.
+  answer fails that request, saying so, and writes nothing. The receiver alone fails no request: the owner's notice
+  of a report received is queued with it apart from the sender's request (`docs/design.md`, 「Notices」).
 - **A report is never changed or removed;** its state moves and its thread grows, each act kept with who and when.
 - **The sender's road is the report routes alone,** so a maker elsewhere is reached by putting one address in front
   of them; the sender's screen calls nothing else.
 - **No clock bound on any request.** A call to a peer waits for its answer.
-- **Tests live in `tests/`,** one harness `tests/main.rs`, over a stand-in of the account service that records the
-  calls it takes; a test waits on a recorded call or an event, never on the clock. Checks: the testbed's own Cargo
+- **Tests live in `tests/`,** one harness `tests/main.rs`, over a stand-in of the account service and the receiver
+  that records the calls and the instructions it takes; a test waits on a recorded call or an event, never on the clock. Checks: the testbed's own Cargo
   workspace check, which formats and lints the crate with every target compiled and every warning an error, and its
   change check, which compiles it, neither declared in `testbed.toml`; `cargo test` through the testbed; and the
   console bundle's own `bun run check` in `client/`.

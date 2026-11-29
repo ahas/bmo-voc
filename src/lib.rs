@@ -8,6 +8,7 @@ pub mod app;
 pub mod console;
 pub mod error;
 pub mod events;
+pub mod notices;
 pub mod openapi;
 pub mod peers;
 pub mod settings;
