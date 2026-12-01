@@ -65,7 +65,8 @@ pub async fn serve_on(
     }
   };
   let stopping = Arc::clone(&app);
-  axum::serve(listener, router(Served { app, face }))
+  // Both roads answer this router: the address configured, and the machine's socket beside its port.
+  bmo_app_transport::serving(listener, router(Served { app, face }))
     .with_graceful_shutdown(async move {
       stop.await;
       stopping.events.stop();

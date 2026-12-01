@@ -14,10 +14,11 @@ paths = ["client"]
 
 [check]
 # The sweeps that read the tree before anything runs: the README's folder table, the dependencies the manifests
-# name, the build profiles and the shared versions. The base libraries are bmo-chat's console face, taken by path,
+# name, the build profiles and the shared versions. The base libraries are the base's transport, whose road
+# reaches each unit this service calls on this machine by its socket, bmo-chat's console face, taken by path,
 # and the layer's pinned release, vendored under client/vendor.
 quick = ["layout", "dependencies", "cargo-profile", "shared-versions"]
-base_libraries = ["bmo-console-face", "bmo-ui"]
+base_libraries = ["bmo-app-transport", "bmo-console-face", "bmo-ui"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]

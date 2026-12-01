@@ -88,7 +88,8 @@ fn event_of(head: &Head) -> ReportEvent {
 /// What the account service calls the writer of an act.
 async fn writer_name(app: &App, caller: &Caller, user: &str) -> Answer<String> {
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  peers::name(&app.http, &reach, caller, user).await.map_err(upstream)
+  let http = peers::http(&reach.address);
+  peers::name(&http, &reach, caller, user).await.map_err(upstream)
 }
 
 /// A body of markdown held to its bounds: something besides blanks, at most 20,000 characters.
@@ -268,8 +269,9 @@ pub(super) async fn send(
   let (kind, report) = written(part)?;
 
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let name = peers::name(&app.http, &reach, &caller, &user).await.map_err(upstream)?;
-  let company = peers::company(&app.http, &reach, &caller, &user).await.map_err(upstream)?;
+  let http = peers::http(&reach.address);
+  let name = peers::name(&http, &reach, &caller, &user).await.map_err(upstream)?;
+  let company = peers::company(&http, &reach, &caller, &user).await.map_err(upstream)?;
 
   let files: Vec<(Attachment, Bytes)> = uploads
     .into_iter()

@@ -10,5 +10,6 @@ mod notices;
 mod openapi;
 mod reports;
 mod repository;
+mod road;
 mod store;
 mod thread;

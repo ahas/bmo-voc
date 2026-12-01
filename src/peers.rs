@@ -78,9 +78,14 @@ pub fn accounts(settings: &Settings) -> Result<Reach, CallFault> {
   }
 }
 
-/// The one HTTP client every call shares, never through a proxy and never cut by a clock.
-pub fn http() -> reqwest::Client {
-  reqwest::Client::builder().no_proxy().build().unwrap_or_default()
+/// The client of one peer, its calls never through a proxy and never cut by a clock, on the road
+/// the base's transport gives that peer's address: the peer's socket where one answers beside its
+/// port on this machine, the address itself everywhere else. Built where the peer is found afresh,
+/// so a peer standing again under a new socket is reached by it on the next call.
+pub fn http(peer_url: &str) -> reqwest::Client {
+  bmo_app_transport::apply(reqwest::Client::builder().no_proxy(), peer_url)
+    .build()
+    .unwrap_or_default()
 }
 
 fn misshapen() -> CallFault {

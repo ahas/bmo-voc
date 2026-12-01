@@ -227,6 +227,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bmo-app-transport"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "tokio",
+]
+
+[[package]]
 name = "bmo-console-face"
 version = "0.0.0"
 dependencies = [
@@ -244,6 +253,7 @@ name = "bmo-voc"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "bmo-app-transport",
  "bmo-console-face",
  "clap",
  "config",

@@ -17,7 +17,7 @@ const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The only `bmo-*` packages a package here may depend on: bmo-chat's console face. Other units are reached
 /// through their documented APIs.
-const BASE_LIBRARIES: [&str; 1] = ["bmo-console-face"];
+const BASE_LIBRARIES: [&str; 2] = ["bmo-app-transport", "bmo-console-face"];
 
 /// Shared crates of the single repository this platform grew from; no package here may take one as its name.
 const OLD_SHARED_CRATES: [&str; 11] = [

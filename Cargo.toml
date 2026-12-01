@@ -22,6 +22,8 @@ test = false
 [dependencies]
 # The routes the service answers on, a report's files read as multipart form data.
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
+# The road between units of one machine: the socket beside this service's port, and the socket beside each unit it calls.
+bmo-app-transport = { path = "../../base/app-sdk/crates/transport", features = ["serve"] }
 # The console face: the manifest, the bundle's files and their guard, by bmo-ui's console plugin contract.
 bmo-console-face = { path = "../../base/chat/console-face" }
 # The binary's command line.

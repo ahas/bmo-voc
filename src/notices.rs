@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::app::App;
-use crate::peers::{Reach, address};
+use crate::peers::{Reach, address, http};
 use crate::settings::Settings;
 use crate::store::Sent;
 
@@ -112,8 +112,9 @@ async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Val
 /// `sent` told to the owner: the owner's private room read, then the instruction queued in it.
 async fn queued(app: &App, sent: &Sent) -> Result<(), String> {
   let reach = receiver(&app.settings)?;
+  let http = http(&reach.address);
   let at = |route: &str| format!("{}{route}", reach.address.trim_end_matches('/'));
-  let owner = answered(&reach, app.http.get(at("/owner"))).await?;
+  let owner = answered(&reach, http.get(at("/owner"))).await?;
   let room = owner
     .get("room")
     .and_then(Value::as_i64)
@@ -127,7 +128,7 @@ async fn queued(app: &App, sent: &Sent) -> Result<(), String> {
     "summary": kind,
     "publisher": PUBLISHER,
   });
-  answered(&reach, app.http.post(at("/instructions")).json(&instruction)).await?;
+  answered(&reach, http.post(at("/instructions")).json(&instruction)).await?;
   Ok(())
 }
 
