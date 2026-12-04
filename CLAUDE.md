@@ -8,7 +8,8 @@ histories, their replies and each side's read marks — in its own SQLite store 
 
 ## Rules
 
-- **`docs/` is canonical.** A change that would make a document wrong repairs the document first.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - **The unit owns its data.** Everything it masters stands in its own store and folder and nowhere else.
 - **The side is the console's role.** `administrator` is the maker and never sends a report; `member` is a sender
   and reads their own reports alone, answered 404 for any other. No head of a unit reads the reports of the people
