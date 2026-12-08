@@ -36,11 +36,13 @@ pub struct Served {
   pub face: Option<ConsoleFace>,
 }
 
-/// Every route, the unknown ones answered `no-route`: the health, the screens' ones under the console face's
-/// guard, and the face's own, where a face stands (`docs/api.md`, 「Console」).
+/// Every route, the unknown ones answered `no-route`: the health and the event stream, the screens' others under
+/// the console face's guard, and the face's own, where a face stands (`docs/api.md`, 「Console」).
 pub fn router(served: Served) -> Router {
   let screens = screens();
-  let mut routes = Router::new().route("/health", get(health));
+  // The event stream stands outside the face's guard: the console reads it with its own credential and no owner
+  // key to ring its notices, and the service's own judging of every reader is the stream's guard.
+  let mut routes = Router::new().route("/health", get(health)).route("/events", get(stream::events));
   match &served.face {
     Some(face) => routes = routes.merge(face.guard_screens(screens)).merge(face.router()),
     None => routes = routes.merge(screens),
@@ -64,7 +66,6 @@ fn screens() -> Router<Served> {
     .route("/reports/{reportId}/seen", put(reports::seen))
     .route("/companies", get(companies))
     .route("/unread", get(unread))
-    .route("/events", get(stream::events))
 }
 
 pub(crate) fn query<T: DeserializeOwned>(given: Result<Query<T>, QueryRejection>) -> Answer<T> {

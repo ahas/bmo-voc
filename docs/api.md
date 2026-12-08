@@ -18,6 +18,7 @@ The service listens on the loopback at the address its settings name (`[server] 
 |---|---|---|
 | the console | the console credential (`[console] token`) and `Owner-Key` | the signed-in person: the maker where the account service's relations hold `admin` on `platform:root` for the user, a sender otherwise |
 | a reader of everything | the service token (`[server] token`) alone | nobody: it reads every report and writes nothing |
+| the console's own read of the events | the console credential with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else |
 
 - **Refusals of the caller:** no credential or a wrong one is 401 `unauthorized`; a console call with no
   `Owner-Key`, a blank one or one longer than 200 characters is 403 `forbidden`; a write by a reader of everything,
@@ -91,7 +92,9 @@ sender's user id), `title` and `kind`:
 | `inbox.received` | a sender sent a report, told to one maker: one for each account holding `admin` on `platform:root` | `maker` |
 | `inbox.followed` | the sender replied, told to one maker as `inbox.received` is | `maker` |
 
-An event told to one maker reaches that maker and a reader of everything alone. Any other reaches every maker and a
+An event told to one maker reaches that maker, a reader of everything and the console's own read alone. The stream
+stands outside the console face's guard, since the console reads it with no owner key, and the service judges every
+reader of it itself. Any other reaches every maker and a
 reader of everything, and a sender for the reports they own alone. The makers are read from the account service in the
 request that sends the report or the reply, before anything is written. The service
 keeps the events since it started, at most the last 1000, numbered upward from its start's moment in milliseconds

@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Json, Response};
 use futures_util::{StreamExt, stream};
 
 use super::{Answer, Served, query};
-use crate::access::{self, Caller, caller, header_text};
+use crate::access::{self, Caller, event_reader, header_text};
 use crate::app::App;
 use crate::error::ApiError;
 use crate::events::TOLD;
@@ -63,7 +63,7 @@ pub(super) async fn events(
   given: Result<Query<EventsQuery>, QueryRejection>,
 ) -> Answer<Response> {
   let app = Arc::clone(&served.app);
-  let caller = caller(&app, &headers).await?;
+  let caller = event_reader(&app, &headers).await?;
   let given = query(given)?;
   let resumed = header_text(&headers, "last-event-id").and_then(|id| id.parse::<i64>().ok());
   let after = resumed.or(given.after);

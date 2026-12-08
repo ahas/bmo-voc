@@ -11,7 +11,7 @@ use bmo_voc::console::{DECLARATION, reach};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::support::{CONSOLE, MAKER, Service, TOKEN, scratch, settings, stand};
+use crate::support::{CONSOLE, MAKER, SENDER, Service, TOKEN, scratch, settings, stand};
 
 #[tokio::test]
 async fn every_route_is_guarded_and_the_relation_store_names_the_side_whatever_role_the_call_claims() {
@@ -140,4 +140,53 @@ fn vendored_release() -> PathBuf {
     serde_json::from_slice(&std::fs::read(Path::new(CLIENT).join("package.json")).unwrap()).unwrap();
   let taken = manifest["devDependencies"]["bmo-ui"].as_str().unwrap();
   Path::new(CLIENT).join(taken.strip_prefix("file:").expect("bmo-ui is taken as a file"))
+}
+
+#[tokio::test]
+async fn the_console_s_own_read_of_the_events_takes_every_one_and_a_person_s_read_stays_their_own() {
+  let folder = scratch();
+  build(&folder, Some(&installed_layer()));
+  let service = Service::start(&stand().await, folder).await;
+  let id = service.sent(SENDER, "bug", "Rung").await;
+  service
+    .sender(
+      SENDER,
+      Method::POST,
+      &format!("/reports/{id}/replies"),
+      Some(json!({ "body": "Follow" })),
+    )
+    .await;
+  let kinds = async |headers: &[(&str, &str)]| {
+    let mut headers = headers.to_vec();
+    headers.push(("accept", "application/json"));
+    let (status, page) = service.ask(Method::GET, "/events", Some(CONSOLE), &headers, None).await;
+    let kinds: Vec<String> = page["items"]
+      .as_array()
+      .map(|items| items.iter().map(|event| event["kind"].as_str().unwrap().to_owned()).collect())
+      .unwrap_or_default();
+    (status, kinds)
+  };
+
+  let (status, read) = kinds(&[("Owner-Role", "administrator")]).await;
+  assert_eq!(
+    status, 200,
+    "the console's own read, carrying no Owner-Key, passes the face and the service"
+  );
+  assert_eq!(read.iter().filter(|kind| kind.as_str() == "inbox.received").count(), 2);
+  assert_eq!(read.iter().filter(|kind| kind.as_str() == "inbox.followed").count(), 2);
+  assert_eq!(
+    kinds(&[("Owner-Key", SENDER), ("Owner-Role", "administrator")]).await,
+    (200, vec!["report.received".to_owned(), "report.followed".to_owned()]),
+    "a person who holds no maker's relation reads no event told to a maker, whatever role is claimed"
+  );
+  assert_eq!(kinds(&[("Owner-Key", "")]).await.0, 403, "a blank key names nobody");
+  let (status, refusal) = service
+    .ask(Method::GET, "/me", Some(CONSOLE), &[("Owner-Role", "administrator")], None)
+    .await;
+  assert_eq!(
+    (status, refusal["code"].as_str()),
+    (403, Some("forbidden")),
+    "only the stream is read with no key"
+  );
+  service.stop().await;
 }

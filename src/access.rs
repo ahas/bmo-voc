@@ -157,6 +157,19 @@ pub fn credential(app: &App, headers: &HeaderMap) -> Answer<bool> {
   }
 }
 
+/// Who reads the event stream: as `caller`, but the console's credential carrying no `Owner-Key` header at all is
+/// the console service's own read, which reads every event to ring each by the field it names and writes nothing;
+/// a person's read still carries their key and is judged on the relations.
+pub async fn event_reader(app: &App, headers: &HeaderMap) -> Answer<Caller> {
+  if !credential(app, headers)? && !headers.contains_key("owner-key") {
+    return Ok(Caller {
+      user: None,
+      side: Side::Reader,
+    });
+  }
+  caller(app, headers).await
+}
+
 /// Who calls: the side of a person read off the account service's relations, the request refused where it does
 /// not answer.
 pub async fn caller(app: &App, headers: &HeaderMap) -> Answer<Caller> {
