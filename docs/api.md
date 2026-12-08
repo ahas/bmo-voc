@@ -21,7 +21,8 @@ The service listens on the loopback at the address its settings name (`[server] 
 
 - **Refusals of the caller:** no credential or a wrong one is 401 `unauthorized`; a console call with no
   `Owner-Key`, a blank one or one longer than 200 characters is 403 `forbidden`; a write by a reader of everything,
-  a read mark among them, is 403 `forbidden`. An `Owner-Role` the call carries decides nothing.
+  a read mark among them, is 403 `forbidden`. The console face admits a console call by the console's `Owner-Role`
+  as its contract asks; past it the service reads no role, and the relations alone decide the side and the reach.
 - **A relation check the account service does not answer** fails the request with 502 `upstream-failed`, and
   nothing of it is read or written.
 - **Refusals of the side:** a report sent by the maker is 403 `maker-side`; a state moved by a sender is 403
@@ -125,7 +126,7 @@ probe」).
 | whether a console caller is the maker, on every console call | account service `POST /relations/check`: `user:<Owner-Key>` `admin` `platform:root` |
 | whether a sender owns the reports a call reads, the events of the stream among them | account service `POST /relations/checks`: `user:<Owner-Key>` `owner` `voc/report:<reportId>` for each |
 | the sender made the owner of a report sent, before it is written | account service `PUT /relations`: `user:<sender>` `owner` `voc/report:<reportId>`; `DELETE /relations` takes it away where the report then fails to stand |
-| the owner of every report kept, once as the service starts | account service `PUT /relations` for each report, a relation that stands changing nothing |
+| the owner of each report kept before its relation was written, as the service starts | account service `PUT /relations` once for each such report, marked written once it stands |
 | a report received, told to the makers | account service `POST /relations/subjects`: `admin` on `platform:root`, its users; for each, receiver `GET /accounts/{account}/private-room`: `room`; then receiver `POST /instructions` in each room once |
 - **The makers' notice** (`docs/design.md`, 「Notices」) is queued after the report is written, apart from the
   sender's request, which answers without waiting on it. The instruction names the room, `sort` `notice`,

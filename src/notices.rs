@@ -180,7 +180,11 @@ async fn queued(app: &App, sent: &Sent) -> Result<(), String> {
       "publisher": PUBLISHER,
     });
     let posted = match under(&reach, &["instructions"]) {
-      Ok(url) => answered(&reach, http.post(url).json(&instruction)).await.map(drop),
+      Ok(url) => match answered(&reach, http.post(url).json(&instruction)).await {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => Err("the receiver answered 404".to_owned()),
+        Err(why) => Err(why),
+      },
       Err(why) => Err(why),
     };
     if let Err(why) = posted {

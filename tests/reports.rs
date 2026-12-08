@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::support::{
   Call, LONE_SENDER, MAKER, MAX_BYTES, MAX_FILES, OTHER_SENDER, SENDER, Service, TOKEN, Upload, file,
-  owner_tuple, refusal, report, scratch, stand,
+  owner_tuple, refusal, report, scratch, stand, store_file,
 };
 
 /// A form sent and the refusal it gets: its `report` part, its files, and the status and code.
@@ -402,19 +402,30 @@ async fn a_failing_account_service_fails_each_write_that_needs_it_and_nothing_is
 }
 
 #[tokio::test]
-async fn the_owner_of_every_kept_report_is_written_again_as_the_service_starts() {
+async fn the_owner_of_a_report_kept_before_its_relation_is_written_once_as_the_service_starts() {
   let stand = stand().await;
   let folder = scratch();
   let service = Service::start(&stand, folder.clone()).await;
   let id = service.sent(SENDER, "bug", "Kept from before").await;
   service.stop().await;
+  rusqlite::Connection::open(store_file(&folder))
+    .unwrap()
+    .execute("UPDATE reports SET owner_written = 0 WHERE id = ?1", [&id])
+    .unwrap();
   stand.disown(SENDER, &id);
   let written = stand.relation_calls().iter().filter(|call| call.route == "put").count();
 
-  let service = Service::start(&stand, folder).await;
+  let service = Service::start(&stand, folder.clone()).await;
   stand.relation_calls_of("put", written + 1).await;
   assert!(stand.relations().contains(&owner_tuple(SENDER, &id)));
   let (status, read) = service.sender(SENDER, Method::GET, &format!("/reports/{id}"), None).await;
   assert_eq!((status, read["title"].as_str()), (200, Some("Kept from before")));
+  service.stop().await;
+
+  stand.disown(SENDER, &id);
+  let service = Service::start(&stand, folder).await;
+  let (status, _) = service.sender(SENDER, Method::GET, &format!("/reports/{id}"), None).await;
+  assert_eq!(status, 404, "an owner taken away after it was written is not written again");
+  assert_eq!(stand.relation_calls().iter().filter(|call| call.route == "put").count(), written + 1);
   service.stop().await;
 }

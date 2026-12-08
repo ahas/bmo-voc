@@ -106,9 +106,9 @@ told once, as it arrives; a reply or a state change is not told in a room.
 ## Who reads
 
 - **A report is owned by its sender:** as it is sent, the unit writes `user:<sender>` `owner` `voc/report:<id>` to
-  the account service before the report is kept, and a report that does not come to stand takes it away again. As
-  the service starts it writes that relation once more for every report it keeps, so a report kept before the
-  relation was written is owned as one sent now.
+  the account service before the report is kept, and a report that does not come to stand takes it away again. A
+  report kept before the relation was written is marked so, and the service writes its relation as it starts, once
+  for each such report, so it is owned as one sent now; an owner taken away later is not written again.
 - **A sender reads the reports they own alone,** by the user the console names and the `owner` relation on each
   report, the list, the unread count and the event stream included; another's report is answered as if it did not
   stand. The owner relation is asked, not `viewer`, so a head of a unit reads nothing of the people under it.

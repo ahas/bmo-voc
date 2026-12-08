@@ -48,11 +48,12 @@ pub fn ownership(user: &str, report: &str) -> Relation {
   }
 }
 
-/// The owner relation of every report the store keeps written, so a report kept before its sender's relation
-/// was written is reached as one sent now; a relation that stands already changes nothing. Run once as the
-/// service starts, in the background, each relation it cannot write said on the log.
+/// The owner relation written for every report kept before its sender's relation was, so it is reached as one
+/// sent now, each marked once written and never written again; a relation that stands already changes nothing.
+/// Run as the service starts, in the background, each relation it cannot write said on the log and tried at the
+/// next start.
 pub async fn own_every_report(app: Arc<App>) {
-  let reports = match app.store.read(store::senders) {
+  let reports = match app.store.read(store::unowned) {
     Ok(reports) => reports,
     Err(why) => {
       eprintln!("bmo-voc: the reports' owners were not written: {}", why.error);
@@ -73,6 +74,10 @@ pub async fn own_every_report(app: Arc<App>) {
   for (report, sender) in reports {
     if let Err(fault) = peers::write(&http, &reach, &ownership(&sender, &report)).await {
       eprintln!("bmo-voc: the owner of report {report} was not written: {fault}");
+      continue;
+    }
+    if let Err(why) = app.store.read(|connection| store::owner_written(connection, &report)) {
+      eprintln!("bmo-voc: the owner of report {report} was written and not marked: {}", why.error);
     }
   }
 }

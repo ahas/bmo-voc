@@ -19,7 +19,10 @@ use crate::wire::{
 type Answer<T> = Result<T, ApiError>;
 
 /// The migrations, in the order they apply; the file's `user_version` is how many of them it holds.
-const MIGRATIONS: [&str; 1] = [include_str!("migrations/0001_reports.sql")];
+const MIGRATIONS: [&str; 2] = [
+  include_str!("migrations/0001_reports.sql"),
+  include_str!("migrations/0002_owner_written.sql"),
+];
 
 /// The moment now, in epoch milliseconds.
 pub fn now_ms() -> i64 {
@@ -250,14 +253,21 @@ pub fn unread(connection: &Connection, side: Side, filter: &Filter) -> Answer<Ve
   )
 }
 
-/// Every report by its id, with the user who sent it.
-pub fn senders(connection: &Connection) -> Answer<Vec<(String, String)>> {
-  let mut statement = connection.prepare("SELECT id, sender_user FROM reports ORDER BY sent_at, id")?;
+/// The reports whose owner relation is not yet written, by id, with the user who sent each.
+pub fn unowned(connection: &Connection) -> Answer<Vec<(String, String)>> {
+  let mut statement = connection
+    .prepare("SELECT id, sender_user FROM reports WHERE owner_written = 0 ORDER BY sent_at, id")?;
   Ok(
     statement
       .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
       .collect::<Result<_, _>>()?,
   )
+}
+
+/// A report's owner relation marked written.
+pub fn owner_written(connection: &Connection, report: &str) -> Answer<()> {
+  connection.execute("UPDATE reports SET owner_written = 1 WHERE id = ?1", params![report])?;
+  Ok(())
 }
 
 /// What a route judges a report by before it reads or writes it.
@@ -411,8 +421,8 @@ pub fn insert_report(transaction: &Transaction, sent: &Sent) -> Answer<()> {
   let received = State::Received.word();
   transaction.execute(
     "INSERT INTO reports (id, kind, title, body, state, sender_user, sender_name, company_id, company_name, \
-     context_path, context_console_version, context_browser, sent_at, activity_at, maker_activity_at) \
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?13)",
+     context_path, context_console_version, context_browser, sent_at, activity_at, maker_activity_at, \
+     owner_written) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?13, 1)",
     params![
       sent.id,
       sent.kind.word(),
