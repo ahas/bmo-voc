@@ -19,8 +19,10 @@ The owner's words that set it up, on 2026-11-23:
 - **The maker** is the platform administrators. They read every report of every company, move a report through its
   states and answer it. A platform administrator never sends a report: they are the maker's side, and the send
   side is closed to them.
-- **The side is the console's word on the reader's role,** the role the console hands every call: `administrator`
-  is the maker, `member` the sender. Nothing else decides it.
+- **The side is the account service's relations' word, and nothing else's** (bmo-web `docs/accounts.md`,
+  「Relations」). The maker is whoever holds `admin` on `platform:root`, the platform administrator's standing; every
+  other signed-in person is a sender. A role the call carries decides nothing, and the unit keeps no rule of who may
+  do what of its own.
 
 ## A report
 
@@ -70,7 +72,7 @@ The owner's words that set it up, on 2026-11-23:
   whole, so a report one administrator opened is read for every administrator.
 - **A report is unread by a side** where the other side acted on it after that side's mark: for the maker, the
   report's arrival or a reply of the sender's; for the sender, a reply of the maker's or a change of its state.
-- **The unread count** is the number of reports unread by the reader's side, the sender's own reports alone for a
+- **The unread count** is the number of reports unread by the reader's side, the reports a sender owns alone for a
   sender. The console draws it on the entry (「The console」).
 
 ## Notices
@@ -84,10 +86,12 @@ readers the manifest names for its kind:
 A state change rings nobody; the sender reads it on the report and in the unread count. A notice opens the report.
 
 A console notice reaches only a reader whose console is open or whose browser takes its pushes, so **a report
-received is also told to the platform's owner in his room**, where the administrator answers what the platform
-tells him. The unit queues it with the receiver as a quiet instruction in the owner's private room, the road a unit
-outside the job queue tells the owner a fact by (the receiver's `docs/voiced-notices.md`, 「Delivery」), and the agent
-answering that room says it in the room's own voice. What it is told is a fact, its next step and its reason:
+received is also told in the room of each account the work is for:** the makers, the users the account service
+lists holding `admin` on `platform:root`, each in their own private room. No room is named as anyone's in
+particular. The unit queues it with the receiver as a quiet instruction in each such room, once to a room, the road
+a unit outside the job queue tells a person a fact by (the receiver's `docs/voiced-notices.md`, 「Delivery」), and
+the agent answering that room says it in the room's own voice. A maker who keeps no private room is told nowhere.
+What each is told is a fact, its next step and its reason:
 
 - **the fact:** a report received, with its kind, its title, the first line of its body, the sender's name and the
   company's, and where the report opens: its screen under the console's public address, or the screen's path alone
@@ -101,11 +105,17 @@ told once, as it arrives; a reply or a state change is not told in a room.
 
 ## Who reads
 
-- **A sender reads their own reports alone,** by the user the console names; another's report is answered as if it
-  did not stand. A head of a unit reads nothing of the people under it.
+- **A report is owned by its sender:** as it is sent, the unit writes `user:<sender>` `owner` `voc/report:<id>` to
+  the account service before the report is kept, and a report that does not come to stand takes it away again. As
+  the service starts it writes that relation once more for every report it keeps, so a report kept before the
+  relation was written is owned as one sent now.
+- **A sender reads the reports they own alone,** by the user the console names and the `owner` relation on each
+  report, the list, the unread count and the event stream included; another's report is answered as if it did not
+  stand. The owner relation is asked, not `viewer`, so a head of a unit reads nothing of the people under it.
 - **The maker reads every report** of every company, and filters the inbox by kind, state and company.
 - **Nothing of a report is read by a caller who is neither,** but the service token, which reads every report and
   writes nothing.
+- **A relation the account service does not answer refuses the request;** nothing is read or written on a guess.
 
 ## A maker elsewhere
 

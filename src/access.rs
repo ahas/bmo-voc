@@ -1,22 +1,80 @@
-//! Who calls and on which side (`docs/api.md`, 「Who calls」; `docs/design.md`, 「Who reads」): the console for a
-//! signed-in person, the maker for `administrator` and a sender for `member`, and the service token alone, a
-//! reader of everything that writes nothing.
+//! Who calls and what they reach (`docs/api.md`, 「Who calls」; `docs/design.md`, 「Who reads」): the console for a
+//! signed-in person, and the service token alone, a reader of everything that writes nothing. What a person
+//! reaches is the account service's relations alone: the maker is whoever holds `admin` on `platform:root`, and a
+//! report is read by the maker and by the user who owns it; no header the caller sets decides either.
 
 use axum::http::{HeaderMap, header};
 
+use std::sync::Arc;
+
 use crate::app::App;
 use crate::error::ApiError;
-use crate::peers::CallFault;
+use crate::peers::{self, CallFault, Relation};
+use crate::store;
 use crate::wire::Side;
 
 type Answer<T> = Result<T, ApiError>;
 
 /// The longest `Owner-Key` that names a user id.
 const LONGEST_KEY: usize = 200;
+/// The object the platform administrators hold `admin` on.
+pub const PLATFORM: &str = "platform:root";
+/// The relation that makes the maker on [`PLATFORM`].
+pub const MAKER: &str = "admin";
+/// The relation a report's sender holds on it.
+pub const OWNER: &str = "owner";
 
 /// The account service's failure as the request that needed it is answered.
 pub fn upstream(fault: CallFault) -> ApiError {
   ApiError::upstream_failed(fault.to_string())
+}
+
+/// A user as a relation's subject.
+pub fn user_subject(user: &str) -> String {
+  format!("user:{user}")
+}
+
+/// A report as a relation's object.
+pub fn report_object(report: &str) -> String {
+  format!("voc/report:{report}")
+}
+
+/// The relation that makes `user` the owner of `report`.
+pub fn ownership(user: &str, report: &str) -> Relation {
+  Relation {
+    subject: user_subject(user),
+    relation: OWNER,
+    object: report_object(report),
+  }
+}
+
+/// The owner relation of every report the store keeps written, so a report kept before its sender's relation
+/// was written is reached as one sent now; a relation that stands already changes nothing. Run once as the
+/// service starts, in the background, each relation it cannot write said on the log.
+pub async fn own_every_report(app: Arc<App>) {
+  let reports = match app.store.read(store::senders) {
+    Ok(reports) => reports,
+    Err(why) => {
+      eprintln!("bmo-voc: the reports' owners were not written: {}", why.error);
+      return;
+    }
+  };
+  if reports.is_empty() {
+    return;
+  }
+  let reach = match peers::accounts(&app.settings) {
+    Ok(reach) => reach,
+    Err(fault) => {
+      eprintln!("bmo-voc: the reports' owners were not written: {fault}");
+      return;
+    }
+  };
+  let http = peers::http(&reach.address);
+  for (report, sender) in reports {
+    if let Err(fault) = peers::write(&http, &reach, &ownership(&sender, &report)).await {
+      eprintln!("bmo-voc: the owner of report {report} was not written: {fault}");
+    }
+  }
 }
 
 /// One caller.
@@ -36,23 +94,27 @@ impl Caller {
       .ok_or_else(|| ApiError::forbidden("A reader of everything writes nothing."))
   }
 
-  /// The `Owner-Role` the console handed for the caller's side.
-  pub fn role(&self) -> &'static str {
-    match self.side {
-      Side::Maker => "administrator",
-      Side::Sender | Side::Reader => "member",
-    }
-  }
-
   /// Whether the caller reads every report: the maker and a reader of everything.
   pub fn reads_all(&self) -> bool {
     self.side != Side::Sender
   }
+}
 
-  /// Whether the caller reads a report `sender` sent.
-  pub fn reads(&self, sender: &str) -> bool {
-    self.reads_all() || self.user.as_deref() == Some(sender)
-  }
+/// Of `reports`, whether the caller reads each, in order: every one for a reader of every report, else each
+/// where the caller owns it. An unanswered check refuses the request.
+pub async fn reads(app: &App, caller: &Caller, reports: &[String]) -> Answer<Vec<bool>> {
+  let Some(user) = caller.user.as_deref().filter(|_| !caller.reads_all()) else {
+    return Ok(vec![true; reports.len()]);
+  };
+  let reach = peers::accounts(&app.settings).map_err(upstream)?;
+  let http = peers::http(&reach.address);
+  let asked: Vec<Relation> = reports.iter().map(|report| ownership(user, report)).collect();
+  peers::hold(&http, &reach, &asked).await.map_err(upstream)
+}
+
+/// Whether the caller reads one report.
+pub async fn reads_one(app: &App, caller: &Caller, report: &str) -> Answer<bool> {
+  Ok(reads(app, caller, &[report.to_owned()]).await?.first().copied().unwrap_or(false))
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
@@ -83,8 +145,9 @@ pub fn credential(app: &App, headers: &HeaderMap) -> Answer<bool> {
   }
 }
 
-/// Who calls.
-pub fn caller(app: &App, headers: &HeaderMap) -> Answer<Caller> {
+/// Who calls: the side of a person read off the account service's relations, the request refused where it does
+/// not answer.
+pub async fn caller(app: &App, headers: &HeaderMap) -> Answer<Caller> {
   if credential(app, headers)? {
     return Ok(Caller {
       user: None,
@@ -98,13 +161,16 @@ pub fn caller(app: &App, headers: &HeaderMap) -> Answer<Caller> {
       "The Owner-Key is longer than {LONGEST_KEY} characters, so it names no user."
     )));
   }
-  let side = match header_text(headers, "owner-role") {
-    Some("administrator") => Side::Maker,
-    Some("member") => Side::Sender,
-    _ => return Err(ApiError::forbidden("The call carries no Owner-Role of administrator or member.")),
+  let reach = peers::accounts(&app.settings).map_err(upstream)?;
+  let http = peers::http(&reach.address);
+  let platform = Relation {
+    subject: user_subject(key),
+    relation: MAKER,
+    object: PLATFORM.to_owned(),
   };
+  let maker = peers::holds(&http, &reach, &platform).await.map_err(upstream)?;
   Ok(Caller {
     user: Some(key.to_owned()),
-    side,
+    side: if maker { Side::Maker } else { Side::Sender },
   })
 }

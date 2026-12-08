@@ -1,9 +1,9 @@
-//! What the tests share: a stand-in of the account service and of the receiver on a loopback port, recording the
-//! calls and the instructions it takes; the
+//! What the tests share: a stand-in of the account service, its relation store among it, and of the receiver on a
+//! loopback port, recording the calls, the relations and the instructions it takes; the
 //! service started over it in this process on a SQLite file and an attachments' folder in a scratch folder; and
 //! calls of its routes as a sender or the maker in the console, or the service token alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path as FilePath, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,7 +12,7 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use bmo_voc::settings::Settings;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -22,8 +22,9 @@ use tokio::sync::{oneshot, watch};
 pub const PEER_TOKEN: &str = "peer-token";
 /// The receiver's token, which the data root's `env/receiver.env` names.
 pub const RECEIVER_TOKEN: &str = "receiver-token";
-/// The owner's private room the receiver names.
-pub const OWNER_ROOM: i64 = 4242;
+/// The private rooms the receiver keeps for the two platform administrators.
+pub const MAKER_ROOM: i64 = 4242;
+pub const OTHER_MAKER_ROOM: i64 = 4343;
 /// The service token.
 pub const TOKEN: &str = "service-token";
 /// The console's credential.
@@ -38,9 +39,13 @@ pub const SENDER: &str = "tester";
 pub const OTHER_SENDER: &str = "tester-two";
 /// A sender the account service places in no company.
 pub const LONE_SENDER: &str = "tester-alone";
-/// Two platform administrators, the maker's side.
+/// Two platform administrators, the maker's side: the users the relation store holds `admin` on `platform:root`
+/// for.
 pub const MAKER: &str = "qa-admin";
 pub const OTHER_MAKER: &str = "qa-admin-two";
+
+/// One relation as the stand-in's store keeps it: its subject, its relation and its object.
+pub type Tuple = (String, String, String);
 
 /// One person the stand-in holds: their full name and the company it places them in.
 #[derive(Clone)]
@@ -49,12 +54,19 @@ pub struct Account {
   pub company: Option<(String, String)>,
 }
 
-/// One call the stand-in took: its path and the `Owner-Key` and `Owner-Role` it carried.
+/// One read of a user the stand-in took: its path and the `Owner-Key` and `Owner-Role` it carried.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
   pub path: String,
   pub owner_key: Option<String>,
   pub owner_role: Option<String>,
+}
+
+/// One call of a relation route the stand-in took: its method and path and its body.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RelationCall {
+  pub route: String,
+  pub body: Value,
 }
 
 /// One instruction the receiver's stand-in took: the authorization it carried and its body.
@@ -64,17 +76,29 @@ pub struct Instruction {
   pub body: Value,
 }
 
-/// The account service as the stand-in holds it, the calls it took, and whether it fails every read; the
-/// instructions the receiver took, how many, and whether it refuses them.
+/// The account service as the stand-in holds it, the reads it took, and whether it fails every read; its relation
+/// store, the platform administrators, the relation calls it took and whether it fails them; the private rooms the
+/// receiver keeps, the instructions it took, how many, and whether it refuses them.
 #[derive(Clone)]
 pub struct Stand {
   pub accounts: Arc<Mutex<BTreeMap<String, Account>>>,
   pub calls: Arc<Mutex<Vec<Call>>>,
   pub failing: Arc<AtomicBool>,
+  pub relations: Arc<Mutex<BTreeSet<Tuple>>>,
+  pub administrators: Arc<Mutex<BTreeSet<String>>>,
+  pub relation_calls: Arc<Mutex<Vec<RelationCall>>>,
+  pub relations_failing: Arc<AtomicBool>,
+  pub rooms: Arc<Mutex<BTreeMap<String, i64>>>,
   pub instructions: Arc<Mutex<Vec<Instruction>>>,
   pub instructed: Arc<watch::Sender<usize>>,
+  pub related: Arc<watch::Sender<usize>>,
   pub refusing: Arc<AtomicBool>,
   pub address: String,
+}
+
+/// The owner relation of `user` on `report` as the store keeps it.
+pub fn owner_tuple(user: &str, report: &str) -> Tuple {
+  (format!("user:{user}"), "owner".to_owned(), format!("voc/report:{report}"))
 }
 
 impl Stand {
@@ -86,6 +110,51 @@ impl Stand {
   /// Every read fails from now, or answers again.
   pub fn fail(&self, failing: bool) {
     self.failing.store(failing, Ordering::Relaxed);
+  }
+
+  /// Every relation route fails from now, or answers again.
+  pub fn fail_relations(&self, failing: bool) {
+    self.relations_failing.store(failing, Ordering::Relaxed);
+  }
+
+  /// The relations the store holds.
+  pub fn relations(&self) -> BTreeSet<Tuple> {
+    self.relations.lock().unwrap().clone()
+  }
+
+  /// The relation calls taken so far.
+  pub fn relation_calls(&self) -> Vec<RelationCall> {
+    self.relation_calls.lock().unwrap().clone()
+  }
+
+  /// The relation calls taken, once `count` of the given route have been.
+  pub async fn relation_calls_of(&self, route: &str, count: usize) -> Vec<RelationCall> {
+    let mut taken = self.related.subscribe();
+    taken
+      .wait_for(|_| self.relation_calls().iter().filter(|call| call.route == route).count() >= count)
+      .await
+      .unwrap();
+    self.relation_calls().into_iter().filter(|call| call.route == route).collect()
+  }
+
+  /// `user`'s owner relation on `report` taken away, as another unit might.
+  pub fn disown(&self, user: &str, report: &str) {
+    self.relations.lock().unwrap().remove(&owner_tuple(user, report));
+  }
+
+  /// `user` a platform administrator from now, or no longer one.
+  pub fn administer(&self, user: &str, administrator: bool) {
+    let mut administrators = self.administrators.lock().unwrap();
+    if administrator {
+      administrators.insert(user.to_owned());
+    } else {
+      administrators.remove(user);
+    }
+  }
+
+  /// The receiver keeps no private room for `account` from now.
+  pub fn forget_room(&self, account: &str) {
+    self.rooms.lock().unwrap().remove(account);
   }
 
   /// The receiver refuses every instruction from now, or queues them again.
@@ -154,7 +223,7 @@ async fn read_user(State(stand): Shared, headers: HeaderMap, Path(user): Path<St
       "user": user,
       "name": user,
       "fullName": account.full_name,
-      "administrator": user.starts_with(MAKER),
+      "administrator": stand.administrators.lock().unwrap().contains(&user),
       "senders": [],
     }))
     .into_response(),
@@ -174,7 +243,115 @@ async fn user_unit(State(stand): Shared, headers: HeaderMap, Path(user): Path<St
   Json(json!({ "user": user, "unit": company, "company": company, "path": [company] })).into_response()
 }
 
-async fn owner(headers: HeaderMap) -> Response {
+/// The refusal or the failure a relation call gets before its answer, where it gets one, the call recorded. A
+/// relation call carries the service's token and no person's key.
+fn related(stand: &Stand, headers: &HeaderMap, route: &str, body: &Value) -> Option<Response> {
+  stand.relation_calls.lock().unwrap().push(RelationCall {
+    route: route.to_owned(),
+    body: body.clone(),
+  });
+  stand.related.send_modify(|taken| *taken += 1);
+  if header(headers, "authorization") != Some(format!("Bearer {PEER_TOKEN}"))
+    || header(headers, "owner-key").is_some()
+  {
+    return Some(
+      (
+        StatusCode::UNAUTHORIZED,
+        Json(json!({ "code": "unauthorized", "error": "the service's token alone" })),
+      )
+        .into_response(),
+    );
+  }
+  if stand.relations_failing.load(Ordering::Relaxed) {
+    return Some(
+      (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({ "code": "failed", "error": "the relation store is down" })),
+      )
+        .into_response(),
+    );
+  }
+  None
+}
+
+/// A relation the body names.
+fn tuple(body: &Value) -> Tuple {
+  let text = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
+  (text("subject"), text("relation"), text("object"))
+}
+
+/// Whether a relation holds: `admin` on `platform:root` for a platform administrator, any other where it is
+/// written.
+fn held(stand: &Stand, (subject, relation, object): &Tuple) -> bool {
+  if object == "platform:root" {
+    return relation == "admin"
+      && subject
+        .strip_prefix("user:")
+        .is_some_and(|user| stand.administrators.lock().unwrap().contains(user));
+  }
+  stand
+    .relations
+    .lock()
+    .unwrap()
+    .contains(&(subject.clone(), relation.clone(), object.clone()))
+}
+
+async fn check(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+  if let Some(refused) = related(&stand, &headers, "check", &body) {
+    return refused;
+  }
+  Json(json!({ "allowed": held(&stand, &tuple(&body)) })).into_response()
+}
+
+async fn checks(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+  if let Some(refused) = related(&stand, &headers, "checks", &body) {
+    return refused;
+  }
+  let allowed: Vec<bool> = body["checks"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|check| held(&stand, &tuple(check)))
+    .collect();
+  Json(json!({ "allowed": allowed })).into_response()
+}
+
+async fn subjects(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+  if let Some(refused) = related(&stand, &headers, "subjects", &body) {
+    return refused;
+  }
+  let subjects: Vec<String> = if body["object"] == "platform:root" && body["relation"] == "admin" {
+    stand.administrators.lock().unwrap().iter().map(|user| format!("user:{user}")).collect()
+  } else {
+    stand
+      .relations
+      .lock()
+      .unwrap()
+      .iter()
+      .filter(|(_, relation, object)| body["relation"] == *relation && body["object"] == *object)
+      .map(|(subject, ..)| subject.clone())
+      .collect()
+  };
+  Json(json!({ "subjects": subjects })).into_response()
+}
+
+async fn write_relation(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+  if let Some(refused) = related(&stand, &headers, "put", &body) {
+    return refused;
+  }
+  stand.relations.lock().unwrap().insert(tuple(&body));
+  StatusCode::NO_CONTENT.into_response()
+}
+
+async fn remove_relation(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+  if let Some(refused) = related(&stand, &headers, "delete", &body) {
+    return refused;
+  }
+  stand.relations.lock().unwrap().remove(&tuple(&body));
+  StatusCode::NO_CONTENT.into_response()
+}
+
+async fn private_room(State(stand): Shared, headers: HeaderMap, Path(account): Path<String>) -> Response {
   if header(&headers, "authorization") != Some(format!("Bearer {RECEIVER_TOKEN}")) {
     return (
       StatusCode::UNAUTHORIZED,
@@ -182,7 +359,14 @@ async fn owner(headers: HeaderMap) -> Response {
     )
       .into_response();
   }
-  Json(json!({ "senderId": "1", "room": OWNER_ROOM })).into_response()
+  match stand.rooms.lock().unwrap().get(&account) {
+    Some(room) => Json(json!({ "account": account, "room": room })).into_response(),
+    None => (
+      StatusCode::NOT_FOUND,
+      Json(json!({ "code": "private-room-missing", "error": "no private room is found" })),
+    )
+      .into_response(),
+  }
 }
 
 async fn instruct(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
@@ -218,15 +402,28 @@ pub async fn stand() -> Stand {
     ]))),
     calls: Arc::new(Mutex::new(Vec::new())),
     failing: Arc::new(AtomicBool::new(false)),
+    relations: Arc::new(Mutex::new(BTreeSet::new())),
+    administrators: Arc::new(Mutex::new(BTreeSet::from([MAKER.to_owned(), OTHER_MAKER.to_owned()]))),
+    relation_calls: Arc::new(Mutex::new(Vec::new())),
+    relations_failing: Arc::new(AtomicBool::new(false)),
+    rooms: Arc::new(Mutex::new(BTreeMap::from([
+      (MAKER.to_owned(), MAKER_ROOM),
+      (OTHER_MAKER.to_owned(), OTHER_MAKER_ROOM),
+    ]))),
     instructions: Arc::new(Mutex::new(Vec::new())),
     instructed: Arc::new(watch::channel(0).0),
+    related: Arc::new(watch::channel(0).0),
     refusing: Arc::new(AtomicBool::new(false)),
     address: format!("http://{}", listener.local_addr().unwrap()),
   };
   let router = Router::new()
     .route("/users/{user}", get(read_user))
     .route("/users/{user}/unit", get(user_unit))
-    .route("/owner", get(owner))
+    .route("/relations/check", post(check))
+    .route("/relations/checks", post(checks))
+    .route("/relations/subjects", post(subjects))
+    .route("/relations", put(write_relation).delete(remove_relation))
+    .route("/accounts/{account}/private-room", get(private_room))
     .route("/instructions", post(instruct))
     .with_state(stand.clone());
   tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

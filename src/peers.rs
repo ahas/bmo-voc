@@ -1,7 +1,8 @@
 //! The unit the voc unit calls (`docs/api.md`, 「Calls the voc unit makes」): the account service, read for a
-//! writer's name and a sender's company, found afresh for every call from the settings or the data root's
-//! `env/web.toml`. A call carries the caller's `Owner-Key` and `Owner-Role` as the console handed them and waits
-//! for its answer; nothing read is kept but what a report keeps of it.
+//! writer's name and a sender's company and asked who holds which relation, found afresh for every call from the
+//! settings or the data root's `env/web.toml`. A read carries the caller's `Owner-Key` as the console handed it, a
+//! relation call the service's token alone; each waits for its answer, and nothing read is kept but what a report
+//! keeps of it.
 
 use std::path::Path;
 
@@ -106,17 +107,23 @@ fn url(reach: &Reach, segments: &[&str]) -> Result<reqwest::Url, CallFault> {
   Ok(url)
 }
 
-/// A read of `segments` made for `caller`, carrying the account service's token and the caller's `Owner-Key` and
-/// `Owner-Role`: the body of a success, none for a 404, else the fault it came to.
-async fn read(
+/// One call of `segments` with `body` where one is given, carrying the account service's token and the
+/// `Owner-Key` of the person it is made for where it names one: the body of a success, null for a success with
+/// none, none for a 404, else the fault it came to.
+async fn call(
   http: &reqwest::Client,
   reach: &Reach,
-  caller: &Caller,
+  method: reqwest::Method,
+  owner: Option<&str>,
   segments: &[&str],
+  body: Option<&Value>,
 ) -> Result<Option<Value>, CallFault> {
-  let mut request = http.get(url(reach, segments)?).bearer_auth(&reach.token);
-  if let Some(user) = &caller.user {
-    request = request.header("Owner-Key", user).header("Owner-Role", caller.role());
+  let mut request = http.request(method, url(reach, segments)?).bearer_auth(&reach.token);
+  if let Some(user) = owner {
+    request = request.header("Owner-Key", user);
+  }
+  if let Some(body) = body {
+    request = request.json(body);
   }
   let response = request
     .send()
@@ -124,9 +131,14 @@ async fn read(
     .map_err(|why| CallFault::Broken(format!("the account service could not be reached: {why}")))?;
   let status = response.status();
   if status.is_success() {
-    return response
-      .json()
+    let text = response
+      .text()
       .await
+      .map_err(|why| CallFault::Broken(format!("the account service's answer does not read: {why}")))?;
+    if text.trim().is_empty() {
+      return Ok(Some(Value::Null));
+    }
+    return serde_json::from_str(&text)
       .map(Some)
       .map_err(|why| CallFault::Broken(format!("the account service's answer does not read: {why}")));
   }
@@ -141,6 +153,126 @@ async fn read(
       .map(str::to_owned)
       .unwrap_or_else(|| format!("it answered {status}")),
   })
+}
+
+/// A read of `segments` made for `caller`, carrying the caller's `Owner-Key` where it names a person.
+async fn read(
+  http: &reqwest::Client,
+  reach: &Reach,
+  caller: &Caller,
+  segments: &[&str],
+) -> Result<Option<Value>, CallFault> {
+  call(http, reach, reqwest::Method::GET, caller.user.as_deref(), segments, None).await
+}
+
+/// A relation route's answer under the service's token alone; a 404 is a fault, since every relation route
+/// answers.
+async fn relation_call(
+  http: &reqwest::Client,
+  reach: &Reach,
+  method: reqwest::Method,
+  segments: &[&str],
+  body: &Value,
+) -> Result<Value, CallFault> {
+  call(http, reach, method, None, segments, Some(body))
+    .await?
+    .ok_or_else(|| CallFault::Answered {
+      status: 404,
+      error: format!("no relation route /{} answers", segments.join("/")),
+    })
+}
+
+/// One relation of the account service's store (`docs/design.md`, 「Who reads」): a subject, a relation and an
+/// object.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Relation {
+  pub subject: String,
+  pub relation: &'static str,
+  pub object: String,
+}
+
+impl Relation {
+  fn body(&self) -> Value {
+    serde_json::json!({ "subject": self.subject, "relation": self.relation, "object": self.object })
+  }
+}
+
+/// Whether each of `relations` holds, in the order asked.
+pub async fn hold(
+  http: &reqwest::Client,
+  reach: &Reach,
+  relations: &[Relation],
+) -> Result<Vec<bool>, CallFault> {
+  if relations.is_empty() {
+    return Ok(Vec::new());
+  }
+  let checks: Vec<Value> = relations.iter().map(Relation::body).collect();
+  let answer = relation_call(
+    http,
+    reach,
+    reqwest::Method::POST,
+    &["relations", "checks"],
+    &serde_json::json!({ "checks": checks }),
+  )
+  .await?;
+  let allowed: Vec<bool> = answer["allowed"]
+    .as_array()
+    .ok_or_else(misshapen)?
+    .iter()
+    .map(|allowed| allowed.as_bool().ok_or_else(misshapen))
+    .collect::<Result<_, _>>()?;
+  if allowed.len() != relations.len() {
+    return Err(misshapen());
+  }
+  Ok(allowed)
+}
+
+/// Whether one relation holds.
+pub async fn holds(http: &reqwest::Client, reach: &Reach, relation: &Relation) -> Result<bool, CallFault> {
+  let answer =
+    relation_call(http, reach, reqwest::Method::POST, &["relations", "check"], &relation.body()).await?;
+  answer["allowed"].as_bool().ok_or_else(misshapen)
+}
+
+/// The users holding `relation` on `object`, each by the account service's user id; units are passed over.
+pub async fn holders(
+  http: &reqwest::Client,
+  reach: &Reach,
+  relation: &str,
+  object: &str,
+) -> Result<Vec<String>, CallFault> {
+  let answer = relation_call(
+    http,
+    reach,
+    reqwest::Method::POST,
+    &["relations", "subjects"],
+    &serde_json::json!({ "relation": relation, "object": object }),
+  )
+  .await?;
+  Ok(
+    answer["subjects"]
+      .as_array()
+      .ok_or_else(misshapen)?
+      .iter()
+      .filter_map(Value::as_str)
+      .filter_map(|subject| subject.strip_prefix("user:"))
+      .map(str::to_owned)
+      .collect(),
+  )
+}
+
+/// One relation written, a relation that stands already changing nothing.
+pub async fn write(http: &reqwest::Client, reach: &Reach, relation: &Relation) -> Result<(), CallFault> {
+  relation_call(http, reach, reqwest::Method::PUT, &["relations"], &relation.body())
+    .await
+    .map(drop)
+}
+
+/// One relation removed, a relation that does not stand changing nothing.
+pub async fn remove(http: &reqwest::Client, reach: &Reach, relation: &Relation) -> Result<(), CallFault> {
+  relation_call(http, reach, reqwest::Method::DELETE, &["relations"], &relation.body())
+    .await
+    .map(drop)
 }
 
 /// An id as the account service writes it, a number or a string, as a string.

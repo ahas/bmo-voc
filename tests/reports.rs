@@ -1,13 +1,15 @@
 //! A report sent and read: sent whole with its files and the names the account service gave, refused whole for
-//! any of its fields or files, read by its own sender alone and by the maker and a reader of everything, the
+//! any of its fields or files, read by the sender who owns it alone and by the maker and a reader of everything, the
 //! maker's inbox filtered and paged, and the companies the reports came from.
+
+use std::collections::BTreeSet;
 
 use reqwest::Method;
 use serde_json::{Value, json};
 
 use crate::support::{
   Call, LONE_SENDER, MAKER, MAX_BYTES, MAX_FILES, OTHER_SENDER, SENDER, Service, TOKEN, Upload, file,
-  refusal, report,
+  owner_tuple, refusal, report, scratch, stand,
 };
 
 /// A form sent and the refusal it gets: its `report` part, its files, and the status and code.
@@ -92,12 +94,17 @@ async fn a_report_is_sent_whole_with_its_files_and_the_names_it_was_signed_with(
   let member = |path: &str| Call {
     path: path.to_owned(),
     owner_key: Some(SENDER.to_owned()),
-    owner_role: Some("member".to_owned()),
+    owner_role: None,
   };
   assert_eq!(
     service.stand.calls(),
     [member("/users/tester"), member("/users/tester/unit")],
-    "the name and the company are read with the caller's own headers"
+    "the name and the company are read with the caller's own key and no role"
+  );
+  assert_eq!(
+    service.stand.relations(),
+    BTreeSet::from([owner_tuple(SENDER, sent["id"].as_str().unwrap())]),
+    "the sender owns the report sent"
   );
 
   let (status, read) = service
@@ -170,6 +177,7 @@ async fn a_report_refused_for_a_field_or_a_file_keeps_nothing() {
   );
 
   assert!(service.stand.calls().is_empty(), "a report refused asks the account service nothing");
+  assert!(service.stand.relations().is_empty(), "and writes no owner");
   assert!(service.kept_files().is_empty(), "no file of a refused report is kept");
   let (_, inbox) = service.maker(MAKER, Method::GET, "/reports", None).await;
   assert_eq!(inbox["items"], json!([]));
@@ -201,6 +209,34 @@ async fn a_sender_reads_their_own_reports_alone_and_another_s_is_not_found() {
   }
   let (status, read) = service.sender(OTHER_SENDER, Method::GET, &format!("/reports/{own}"), None).await;
   assert_eq!((status, read["title"].as_str()), (200, Some("Theirs")));
+  service.stop().await;
+}
+
+#[tokio::test]
+async fn what_a_sender_reaches_is_their_owner_relation_and_an_unanswered_relation_store_refuses() {
+  let service = Service::fresh().await;
+  let kept = service.sent(SENDER, "bug", "Still mine").await;
+  let taken = service.sent(SENDER, "bug", "Taken away").await;
+  service.stand.disown(SENDER, &taken);
+
+  let (_, listed) = service.sender(SENDER, Method::GET, "/reports", None).await;
+  assert_eq!(ids(&listed), [kept.as_str()], "a report its sender no longer owns is not listed");
+  let answer = service.sender(SENDER, Method::GET, &format!("/reports/{taken}"), None).await;
+  assert_eq!(refusal(&answer), (404, "not-found"));
+  let (_, read) = service.maker(MAKER, Method::GET, &format!("/reports/{taken}"), None).await;
+  assert_eq!(read["title"], "Taken away", "the maker reads it still");
+
+  service.stand.fail_relations(true);
+  for answer in [
+    service.sender(SENDER, Method::GET, "/reports", None).await,
+    service.maker(MAKER, Method::GET, &format!("/reports/{kept}"), None).await,
+    service.send(SENDER, &report("bug", "Lost"), &[]).await,
+  ] {
+    assert_eq!(refusal(&answer), (502, "upstream-failed"), "{}", answer.1);
+  }
+  service.stand.fail_relations(false);
+  let (_, inbox) = service.maker(MAKER, Method::GET, "/reports", None).await;
+  assert_eq!(inbox["items"].as_array().map(Vec::len), Some(2), "the refused report is not kept");
   service.stop().await;
 }
 
@@ -362,5 +398,23 @@ async fn a_failing_account_service_fails_each_write_that_needs_it_and_nothing_is
     .ask(Method::GET, "/events", Some(TOKEN), &[("accept", "application/json")], None)
     .await;
   assert_eq!(page["items"].as_array().unwrap().len(), published, "nothing written publishes nothing");
+  service.stop().await;
+}
+
+#[tokio::test]
+async fn the_owner_of_every_kept_report_is_written_again_as_the_service_starts() {
+  let stand = stand().await;
+  let folder = scratch();
+  let service = Service::start(&stand, folder.clone()).await;
+  let id = service.sent(SENDER, "bug", "Kept from before").await;
+  service.stop().await;
+  stand.disown(SENDER, &id);
+  let written = stand.relation_calls().iter().filter(|call| call.route == "put").count();
+
+  let service = Service::start(&stand, folder).await;
+  stand.relation_calls_of("put", written + 1).await;
+  assert!(stand.relations().contains(&owner_tuple(SENDER, &id)));
+  let (status, read) = service.sender(SENDER, Method::GET, &format!("/reports/{id}"), None).await;
+  assert_eq!((status, read["title"].as_str()), (200, Some("Kept from before")));
   service.stop().await;
 }

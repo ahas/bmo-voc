@@ -64,6 +64,7 @@ pub async fn serve_on(
       }
     }
   };
+  tokio::spawn(access::own_every_report(Arc::clone(&app)));
   let stopping = Arc::clone(&app);
   // Both roads answer this router: the address configured, and the machine's socket beside its port.
   bmo_app_transport::serving(listener, router(Served { app, face }))

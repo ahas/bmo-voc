@@ -1,5 +1,6 @@
 //! The event stream (`docs/api.md`, 「Events the voc unit publishes」): an event reaches the maker and a reader of
-//! everything always, and a sender for their own reports alone, judged by the sender its data names.
+//! everything always, and a sender for the reports they own alone, judged on the account service's relations for
+//! the report its data names.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -13,17 +14,27 @@ use axum::response::{IntoResponse, Json, Response};
 use futures_util::{StreamExt, stream};
 
 use super::{Answer, Served, query};
-use crate::access::{Caller, caller, header_text};
+use crate::access::{self, Caller, caller, header_text};
+use crate::app::App;
 use crate::error::ApiError;
 use crate::wire::{EventsQuery, Page, StreamEvent};
 
 /// How often a comment line keeps a stream open.
 const KEEP_OPEN: Duration = Duration::from_secs(15);
 
-/// Whether an event reaches a caller: every event the maker and a reader of everything, a sender's own report's
-/// alone a sender.
-fn reaches(caller: &Caller, event: &StreamEvent) -> bool {
-  event.data["sender"].as_str().is_some_and(|sender| caller.reads(sender))
+/// Whether an event reaches a caller: every event the maker and a reader of everything, the events of a report
+/// they own alone a sender. A check the account service does not answer passes the event over.
+async fn reaches(app: &App, caller: &Caller, event: &StreamEvent) -> bool {
+  let Some(report) = event.data["reportId"].as_str() else {
+    return false;
+  };
+  match access::reads_one(app, caller, report).await {
+    Ok(reached) => reached,
+    Err(why) => {
+      eprintln!("bmo-voc: the event {} was not sent: {}", event.id, why.error);
+      false
+    }
+  }
 }
 
 fn sent(event: &StreamEvent) -> Sent {
@@ -44,7 +55,7 @@ pub(super) async fn events(
   given: Result<Query<EventsQuery>, QueryRejection>,
 ) -> Answer<Response> {
   let app = Arc::clone(&served.app);
-  let caller = caller(&app, &headers)?;
+  let caller = caller(&app, &headers).await?;
   let given = query(given)?;
   let resumed = header_text(&headers, "last-event-id").and_then(|id| id.parse::<i64>().ok());
   let after = resumed.or(given.after);
@@ -52,9 +63,7 @@ pub(super) async fn events(
     .kinds
     .as_deref()
     .map(|kinds| kinds.split(',').map(str::trim).map(str::to_owned).collect());
-  let wanted = move |event: &StreamEvent| {
-    kinds.as_ref().is_none_or(|kinds| kinds.contains(&event.kind)) && reaches(&caller, event)
-  };
+  let kinded = move |event: &StreamEvent| kinds.as_ref().is_none_or(|kinds| kinds.contains(&event.kind));
   let paged = header_text(&headers, "accept").is_some_and(|accepted| accepted.contains("application/json"));
   if paged {
     let limit = given.limit.unwrap_or(50);
@@ -65,11 +74,20 @@ pub(super) async fn events(
     if was_gone && after.is_some() {
       return Err(gone());
     }
-    let mut seen: Vec<StreamEvent> = events.into_iter().filter(|event| wanted(event)).collect();
+    let mut seen: Vec<StreamEvent> = Vec::new();
+    for event in events.into_iter().filter(|event| kinded(event)) {
+      if seen.len() > limit as usize {
+        break;
+      }
+      if reaches(&app, &caller, &event).await {
+        seen.push(event);
+      }
+    }
     let more = seen.len() > limit as usize;
     seen.truncate(limit as usize);
     return Ok(Json(Page { items: seen, more }).into_response());
   }
+  let reader = Arc::clone(&app);
   let live = app.events.subscribe();
   let backlog = match after {
     Some(after) => {
@@ -96,7 +114,12 @@ pub(super) async fn events(
   });
   let events = stream::iter(backlog)
     .chain(live)
-    .filter(move |event| std::future::ready(wanted(event)))
+    .filter(move |event| std::future::ready(kinded(event)))
+    .filter_map(move |event| {
+      let app = Arc::clone(&reader);
+      let caller = caller.clone();
+      async move { reaches(&app, &caller, &event).await.then_some(event) }
+    })
     .map(|event| Ok::<_, Infallible>(sent(&event)))
     .take_until(app.events.stopped());
   Ok(Sse::new(events).keep_alive(KeepAlive::new().interval(KEEP_OPEN)).into_response())

@@ -186,18 +186,18 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![],
       body: None,
       answers: vec![(200, content::<Me>(g))],
-      codes: vec![],
+      codes: vec!["upstream-failed"],
     },
     Route {
       method: "get",
       path: "/reports",
       id: "listReports",
       tag: "reports",
-      summary: "The reports the caller reads, newest activity first: a sender's own alone; the maker and a reader of everything filter by kind, state and company, which a sender's call is answered as if it did not name.",
+      summary: "The reports the caller reads, newest activity first: a sender's own, the ones they own, alone; the maker and a reader of everything filter by kind, state and company, which a sender's call is answered as if it did not name.",
       parameters: query::<ReportsQuery>(g),
       body: None,
       answers: vec![(200, content::<Page<ReportSummary>>(g))],
-      codes: vec!["bad-request"],
+      codes: vec!["bad-request", "upstream-failed"],
     },
     Route {
       method: "post",
@@ -226,7 +226,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       parameters: report(g),
       body: None,
       answers: vec![(200, content::<Report>(g))],
-      codes: vec!["bad-request", "not-found"],
+      codes: vec!["bad-request", "not-found", "upstream-failed"],
     },
     Route {
       method: "get",
@@ -240,7 +240,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       ],
       body: None,
       answers: vec![(200, Some(json!({ "*/*": { "schema": { "type": "string" } } })))],
-      codes: vec!["bad-request", "not-found", "failed"],
+      codes: vec!["bad-request", "not-found", "failed", "upstream-failed"],
     },
     Route {
       method: "post",
@@ -273,7 +273,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       parameters: report(g),
       body: None,
       answers: vec![(204, None)],
-      codes: vec!["bad-request", "not-found"],
+      codes: vec!["bad-request", "not-found", "upstream-failed"],
     },
     Route {
       method: "get",
@@ -284,7 +284,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![],
       body: None,
       answers: vec![(200, content::<Page<Company>>(g))],
-      codes: vec!["sender-side"],
+      codes: vec!["sender-side", "upstream-failed"],
     },
     Route {
       method: "get",
@@ -295,14 +295,14 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![],
       body: None,
       answers: vec![(200, content::<Unread>(g))],
-      codes: vec![],
+      codes: vec!["upstream-failed"],
     },
     Route {
       method: "get",
       path: "/events",
       id: "readEvents",
       tag: "events-stream",
-      summary: "The events the voc unit publishes, as a server-sent stream, or a page to Accept: application/json: every one to the maker and a reader of everything, a sender's own reports' alone to a sender.",
+      summary: "The events the voc unit publishes, as a server-sent stream, or a page to Accept: application/json: every one to the maker and a reader of everything, the events of the reports a sender owns alone to a sender.",
       parameters: {
         let mut parameters = query::<EventsQuery>(g);
         parameters.push(json!({
@@ -322,7 +322,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
           "application/json": { "schema": g.subschema_for::<Page<StreamEvent>>() },
         })),
       )],
-      codes: vec!["bad-request", "gone"],
+      codes: vec!["bad-request", "gone", "upstream-failed"],
     },
     Route {
       method: "get",

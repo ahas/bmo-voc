@@ -237,12 +237,27 @@ pub fn summaries(
   Ok((rows, more))
 }
 
-/// How many of the reports `filter` names are unread by `side`.
-pub fn unread_count(connection: &Connection, side: Side, filter: &Filter) -> Answer<i64> {
+/// The ids of the reports `filter` names that are unread by `side`.
+pub fn unread(connection: &Connection, side: Side, filter: &Filter) -> Answer<Vec<String>> {
   let (clause, values) = filter.clause();
   let joined = if clause.is_empty() { "WHERE" } else { "AND" };
-  let sql = format!("SELECT COUNT(*) FROM reports {clause} {joined} {}", unread_by(side));
-  Ok(connection.query_row(&sql, params_from_iter(values), |row| row.get(0))?)
+  let sql = format!("SELECT id FROM reports {clause} {joined} {}", unread_by(side));
+  let mut statement = connection.prepare(&sql)?;
+  Ok(
+    statement
+      .query_map(params_from_iter(values), |row| row.get(0))?
+      .collect::<Result<_, _>>()?,
+  )
+}
+
+/// Every report by its id, with the user who sent it.
+pub fn senders(connection: &Connection) -> Answer<Vec<(String, String)>> {
+  let mut statement = connection.prepare("SELECT id, sender_user FROM reports ORDER BY sent_at, id")?;
+  Ok(
+    statement
+      .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+      .collect::<Result<_, _>>()?,
+  )
 }
 
 /// What a route judges a report by before it reads or writes it.

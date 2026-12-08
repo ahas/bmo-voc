@@ -17,7 +17,7 @@ use axum::routing::{get, post, put};
 use bmo_console_face::ConsoleFace;
 use serde::de::DeserializeOwned;
 
-use crate::access::{caller, credential};
+use crate::access::{self, caller, credential};
 use crate::app::App;
 use crate::error::ApiError;
 use crate::store::{self, Filter};
@@ -109,7 +109,7 @@ async fn health(State(served): State<Served>, headers: HeaderMap) -> Answer<Json
 // The reader, the companies and the unread count
 
 async fn me(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<Me>> {
-  let caller = caller(&served.app, &headers)?;
+  let caller = caller(&served.app, &headers).await?;
   let bounds = &served.app.settings.attachments;
   Ok(Json(Me {
     user: caller.user,
@@ -122,7 +122,7 @@ async fn me(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<Me>
 }
 
 async fn companies(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<Page<Company>>> {
-  let caller = caller(&served.app, &headers)?;
+  let caller = caller(&served.app, &headers).await?;
   if caller.side == Side::Sender {
     return Err(ApiError::sender_side("The companies are read by the maker's side alone."));
   }
@@ -131,14 +131,13 @@ async fn companies(State(served): State<Served>, headers: HeaderMap) -> Answer<J
 }
 
 async fn unread(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<Unread>> {
-  let caller = caller(&served.app, &headers)?;
+  let caller = caller(&served.app, &headers).await?;
   let filter = Filter {
     sender: if caller.reads_all() { None } else { caller.user.clone() },
     ..Filter::default()
   };
-  let count = served
-    .app
-    .store
-    .read(|connection| store::unread_count(connection, caller.side, &filter))?;
+  let unread = served.app.store.read(|connection| store::unread(connection, caller.side, &filter))?;
+  let reached = access::reads(&served.app, &caller, &unread).await?;
+  let count = reached.into_iter().filter(|reached| *reached).count() as i64;
   Ok(Json(Unread { count }))
 }

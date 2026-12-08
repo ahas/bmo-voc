@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Json, Response};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
 use super::{Answer, Served, body, bounds, path, query};
-use crate::access::{Caller, caller, upstream};
+use crate::access::{self, Caller, caller, upstream};
 use crate::app::App;
 use crate::error::ApiError;
 use crate::events::{ANSWERED, CHANGED, FOLLOWED, RECEIVED};
@@ -58,13 +58,14 @@ fn not_found(id: &str) -> ApiError {
   ApiError::not_found(format!("No report {id} stands for this reader."))
 }
 
-/// The head of a report the caller reads; another sender's, like one that does not stand, is not found.
-fn readable(app: &App, caller: &Caller, id: &str) -> Answer<Head> {
-  app
-    .store
-    .read(|connection| store::head(connection, id))?
-    .filter(|head| caller.reads(&head.sender))
-    .ok_or_else(|| not_found(id))
+/// The head of a report the caller reads; one the caller does not reach, like one that does not stand, is not
+/// found.
+async fn readable(app: &App, caller: &Caller, id: &str) -> Answer<Head> {
+  let head = app.store.read(|connection| store::head(connection, id))?.ok_or_else(|| not_found(id))?;
+  if !access::reads_one(app, caller, &head.id).await? {
+    return Err(not_found(id));
+  }
+  Ok(head)
 }
 
 /// A report whole as `side` reads it, which a write has just made or read.
@@ -109,10 +110,10 @@ pub(super) async fn list(
   given: Result<Query<ReportsQuery>, QueryRejection>,
 ) -> Answer<Json<Page<ReportSummary>>> {
   let app = &served.app;
-  let caller = caller(app, &headers)?;
+  let caller = caller(app, &headers).await?;
   let given = query(given)?;
   let (after, limit) = bounds(given.after, given.limit)?;
-  // A sender reads their own reports alone, and a filter they name is answered as if they named none.
+  // A sender reads the reports they sent and own alone, and a filter they name is answered as if they named none.
   let filter = if caller.reads_all() {
     Filter {
       sender: None,
@@ -129,6 +130,13 @@ pub(super) async fn list(
   let (items, more) = app
     .store
     .read(|connection| store::summaries(connection, caller.side, &filter, after, limit))?;
+  let ids: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
+  let reached = access::reads(app, &caller, &ids).await?;
+  let items = items
+    .into_iter()
+    .zip(reached)
+    .filter_map(|(item, reached)| reached.then_some(item))
+    .collect();
   Ok(Json(Page { items, more }))
 }
 
@@ -138,9 +146,9 @@ pub(super) async fn read(
   given: Result<Path<String>, PathRejection>,
 ) -> Answer<Json<Report>> {
   let app = &served.app;
-  let caller = caller(app, &headers)?;
+  let caller = caller(app, &headers).await?;
   let id = path(given)?;
-  let head = readable(app, &caller, &id)?;
+  let head = readable(app, &caller, &id).await?;
   Ok(Json(whole(app, &head.id, caller.side)?))
 }
 
@@ -259,7 +267,7 @@ pub(super) async fn send(
   given: Result<Multipart, MultipartRejection>,
 ) -> Answer<Response> {
   let app = &served.app;
-  let caller = caller(app, &headers)?;
+  let caller = caller(app, &headers).await?;
   let user = caller.writer()?.to_owned();
   if caller.side == Side::Maker {
     return Err(ApiError::maker_side());
@@ -296,11 +304,24 @@ pub(super) async fn send(
     attachments: files.iter().map(|(attachment, _)| attachment.clone()).collect(),
     at: moment(),
   };
+  // The sender owns the report from the moment it stands, so the relation is written first; a report that
+  // does not come to stand takes it away again.
+  let owned = access::ownership(&sent.sender.user, &sent.id);
+  peers::write(&http, &reach, &owned).await.map_err(upstream)?;
   let folder = &app.settings.store.files;
-  keep_files(folder, &files).await?;
-  if let Err(why) = app.store.transact(|transaction| store::insert_report(transaction, &sent)) {
+  let kept = match keep_files(folder, &files).await {
+    Ok(()) => app.store.transact(|transaction| store::insert_report(transaction, &sent)),
+    Err(why) => Err(why),
+  };
+  if let Err(why) = kept {
     let paths: Vec<PathBuf> = files.iter().map(|(attachment, _)| folder.join(&attachment.id)).collect();
     drop_files(&paths).await;
+    if let Err(fault) = peers::remove(&http, &reach, &owned).await {
+      eprintln!(
+        "bmo-voc: the owner of report {} that did not stand was not taken away: {fault}",
+        sent.id
+      );
+    }
     return Err(why);
   }
   app.events.publish(
@@ -341,9 +362,9 @@ pub(super) async fn attachment(
   given: Result<Path<(String, String)>, PathRejection>,
 ) -> Answer<Response> {
   let app = &served.app;
-  let caller = caller(app, &headers)?;
+  let caller = caller(app, &headers).await?;
   let (id, attachment_id) = path(given)?;
-  let head = readable(app, &caller, &id)?;
+  let head = readable(app, &caller, &id).await?;
   let attachment = app
     .store
     .read(|connection| store::attachment(connection, &head.id, &attachment_id))?
@@ -384,12 +405,12 @@ pub(super) async fn reply(
   bytes: Bytes,
 ) -> Answer<Response> {
   let app = &served.app;
-  let caller = caller(app, &headers)?;
+  let caller = caller(app, &headers).await?;
   let user = caller.writer()?.to_owned();
   let id = path(given)?;
   let written: NewReply = body(&bytes)?;
   markdown("A reply's body", &written.body)?;
-  let head = readable(app, &caller, &id)?;
+  let head = readable(app, &caller, &id).await?;
   let name = writer_name(app, &caller, &user).await?;
   let reply = Reply {
     id: fresh_id(),
@@ -411,7 +432,7 @@ pub(super) async fn move_state(
   bytes: Bytes,
 ) -> Answer<Json<Report>> {
   let app = &served.app;
-  let caller = caller(app, &headers)?;
+  let caller = caller(app, &headers).await?;
   let user = caller.writer()?.to_owned();
   if caller.side == Side::Sender {
     return Err(ApiError::sender_side("A report's state is moved by the maker's side alone."));
@@ -420,7 +441,7 @@ pub(super) async fn move_state(
   let written: StateWrite = body(&bytes)?;
   let state = ReportState::read(&written.state)
     .ok_or_else(|| ApiError::bad_report("A state is `received`, `under-review`, `done` or `declined`."))?;
-  let head = readable(app, &caller, &id)?;
+  let head = readable(app, &caller, &id).await?;
   // The state it stands in already changes nothing, so no writer's name is asked for.
   if head.state != state {
     let name = writer_name(app, &caller, &user).await?;
@@ -447,10 +468,10 @@ pub(super) async fn seen(
   given: Result<Path<String>, PathRejection>,
 ) -> Answer<StatusCode> {
   let app = &served.app;
-  let caller = caller(app, &headers)?;
+  let caller = caller(app, &headers).await?;
   caller.writer()?;
   let id = path(given)?;
-  let head = readable(app, &caller, &id)?;
+  let head = readable(app, &caller, &id).await?;
   app
     .store
     .read(|connection| store::mark_seen(connection, &head.id, caller.side, moment()))?;

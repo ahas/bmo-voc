@@ -1,15 +1,17 @@
-//! The owner's notice of a report received (`docs/design.md`, 「Notices」; `docs/api.md`, 「Calls the voc unit
-//! makes」): a fact, its next step and its reason, queued with the receiver as a quiet instruction in the owner's
-//! private room, apart from the sender's request. The receiver is found afresh for every notice, its token handed
-//! to the requests alone, and a notice that cannot be queued leaves a line on standard error and nothing else.
+//! The notice of a report received (`docs/design.md`, 「Notices」; `docs/api.md`, 「Calls the voc unit makes」): a
+//! fact, its next step and its reason, queued with the receiver as a quiet instruction in the private room of each
+//! account the work is for, the accounts holding the maker's relation on the account service, apart from the
+//! sender's request. The receiver is found afresh for every notice, its token handed to the requests alone, and a
+//! notice that cannot be queued leaves a line on standard error and nothing else.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::access::{MAKER, PLATFORM};
 use crate::app::App;
-use crate::peers::{Reach, address, http};
+use crate::peers::{self, Reach, address, http};
 use crate::settings::Settings;
 use crate::store::Sent;
 
@@ -77,7 +79,7 @@ fn opened_at(settings: &Settings, report: &str) -> String {
   format!("{console}/voc/{report}")
 }
 
-/// What the owner is told of `sent`.
+/// What a maker is told of `sent`.
 pub fn fact(settings: &Settings, sent: &Sent) -> Value {
   json!({
     "code": CODE,
@@ -93,8 +95,9 @@ pub fn fact(settings: &Settings, sent: &Sent) -> Value {
   })
 }
 
-/// The receiver's answer to one request behind its token, read as JSON; why where it was not reached or refused.
-async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Value, String> {
+/// The receiver's answer to one request behind its token, read as JSON; none for a 404, why where it was not
+/// reached or refused.
+async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Option<Value>, String> {
   let response = request.bearer_auth(&reach.token).send().await.map_err(|why| {
     format!("the receiver at {} could not be reached: {}", reach.address, why.without_url())
   })?;
@@ -103,40 +106,95 @@ async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Val
     .text()
     .await
     .map_err(|why| format!("the receiver's answer could not be read: {}", why.without_url()))?;
+  if status == reqwest::StatusCode::NOT_FOUND {
+    return Ok(None);
+  }
   if !status.is_success() {
     return Err(format!("the receiver answered {}: {}", status.as_u16(), text.trim()));
   }
-  Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+  Ok(Some(serde_json::from_str(&text).unwrap_or(Value::Null)))
 }
 
-/// `sent` told to the owner: the owner's private room read, then the instruction queued in it.
-async fn queued(app: &App, sent: &Sent) -> Result<(), String> {
-  let reach = receiver(&app.settings)?;
+/// The accounts the work of a report received is for: the users holding the maker's relation.
+async fn makers(app: &App) -> Result<Vec<String>, String> {
+  let reach = peers::accounts(&app.settings).map_err(|fault| fault.to_string())?;
   let http = http(&reach.address);
-  let at = |route: &str| format!("{}{route}", reach.address.trim_end_matches('/'));
-  let owner = answered(&reach, http.get(at("/owner"))).await?;
-  let room = owner
+  peers::holders(&http, &reach, MAKER, PLATFORM).await.map_err(|fault| fault.to_string())
+}
+
+/// An address under the receiver's, each segment encoded as one.
+fn under(reach: &Reach, segments: &[&str]) -> Result<reqwest::Url, String> {
+  let mut url = reqwest::Url::parse(&reach.address).map_err(|why| format!("{}: {why}", reach.address))?;
+  url
+    .path_segments_mut()
+    .map_err(|()| format!("{} takes no path", reach.address))?
+    .pop_if_empty()
+    .extend(segments);
+  Ok(url)
+}
+
+/// The private room of `account`; none where it keeps none.
+async fn private_room(reach: &Reach, http: &reqwest::Client, account: &str) -> Result<Option<i64>, String> {
+  let Some(found) =
+    answered(reach, http.get(under(reach, &["accounts", account, "private-room"])?)).await?
+  else {
+    return Ok(None);
+  };
+  found
     .get("room")
     .and_then(Value::as_i64)
-    .ok_or_else(|| format!("the receiver names no private room for the owner: {owner}"))?;
+    .map(Some)
+    .ok_or_else(|| format!("the receiver names no private room for {account}: {found}"))
+}
+
+/// `sent` told to each maker in their own private room, each room once; a maker who keeps none, or whose room
+/// the receiver does not take it in, is told nowhere and the log says so.
+async fn queued(app: &App, sent: &Sent) -> Result<(), String> {
+  let makers = makers(app).await?;
+  let reach = receiver(&app.settings)?;
+  let http = http(&reach.address);
   let kind = format!("{CODE}:{}", sent.id);
-  let instruction = json!({
-    "room": room,
-    "said": { "fact": fact(&app.settings, sent) },
-    "sort": SORT,
-    "kind": kind,
-    "summary": kind,
-    "publisher": PUBLISHER,
-  });
-  answered(&reach, http.post(at("/instructions")).json(&instruction)).await?;
+  let mut rooms: Vec<i64> = Vec::new();
+  for maker in makers {
+    let room = match private_room(&reach, &http, &maker).await {
+      Ok(Some(room)) => room,
+      Ok(None) => {
+        eprintln!("bmo-voc: report {} was not told to {maker}, who keeps no private room", sent.id);
+        continue;
+      }
+      Err(why) => {
+        eprintln!("bmo-voc: report {} was not told to {maker}: {why}", sent.id);
+        continue;
+      }
+    };
+    if rooms.contains(&room) {
+      continue;
+    }
+    rooms.push(room);
+    let instruction = json!({
+      "room": room,
+      "said": { "fact": fact(&app.settings, sent) },
+      "sort": SORT,
+      "kind": kind,
+      "summary": kind,
+      "publisher": PUBLISHER,
+    });
+    let posted = match under(&reach, &["instructions"]) {
+      Ok(url) => answered(&reach, http.post(url).json(&instruction)).await.map(drop),
+      Err(why) => Err(why),
+    };
+    if let Err(why) = posted {
+      eprintln!("bmo-voc: report {} was not told to {maker} in room {room}: {why}", sent.id);
+    }
+  }
   Ok(())
 }
 
-/// `sent` told to the owner in the background, so the sender's request waits on nothing of it.
+/// `sent` told to the makers in the background, so the sender's request waits on nothing of it.
 pub fn tell_received(app: Arc<App>, sent: Sent) {
   tokio::spawn(async move {
     if let Err(why) = queued(&app, &sent).await {
-      eprintln!("bmo-voc: report {} was not told to the owner: {why}", sent.id);
+      eprintln!("bmo-voc: report {} was not told to the makers: {why}", sent.id);
     }
   });
 }

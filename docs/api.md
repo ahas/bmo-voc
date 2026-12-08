@@ -16,16 +16,18 @@ The service listens on the loopback at the address its settings name (`[server] 
 
 | Caller | Credential and headers | Acts as |
 |---|---|---|
-| the console | the console credential (`[console] token`), `Owner-Key` and `Owner-Role` (`administrator` or `member`) | the signed-in person: the maker for `administrator`, a sender for `member` |
+| the console | the console credential (`[console] token`) and `Owner-Key` | the signed-in person: the maker where the account service's relations hold `admin` on `platform:root` for the user, a sender otherwise |
 | a reader of everything | the service token (`[server] token`) alone | nobody: it reads every report and writes nothing |
 
 - **Refusals of the caller:** no credential or a wrong one is 401 `unauthorized`; a console call with no
-  `Owner-Key`, a blank one or one longer than 200 characters, or an `Owner-Role` that is neither word is 403
-  `forbidden`; a write by a reader of everything, a read mark among them, is 403 `forbidden`.
+  `Owner-Key`, a blank one or one longer than 200 characters is 403 `forbidden`; a write by a reader of everything,
+  a read mark among them, is 403 `forbidden`. An `Owner-Role` the call carries decides nothing.
+- **A relation check the account service does not answer** fails the request with 502 `upstream-failed`, and
+  nothing of it is read or written.
 - **Refusals of the side:** a report sent by the maker is 403 `maker-side`; a state moved by a sender is 403
   `sender-side`.
-- **What a caller reads** is `docs/design.md`, 「Who reads」. A sender's call naming another's report, or one of its
-  attachments, is answered 404 `not-found`, as if it did not stand; so is a report that does not stand.
+- **What a caller reads** is `docs/design.md`, 「Who reads」. A sender's call naming a report they do not own, or one
+  of its attachments, is answered 404 `not-found`, as if it did not stand; so is a report that does not stand.
 
 ## Words on the wire
 
@@ -86,7 +88,7 @@ sender's user id), `title` and `kind`:
 | `report.followed` | the sender replied | |
 | `report.changed` | the maker moved its state | `state` |
 
-An event reaches the maker and a reader of everything always, and a sender for their own reports alone. The service
+An event reaches the maker and a reader of everything always, and a sender for the reports they own alone. The service
 keeps the events since it started, at most the last 1000, numbered upward from its start's moment in milliseconds
 times 1000; a resume from before them is 410 `gone`.
 
@@ -120,10 +122,12 @@ probe」).
 |---|---|
 | a person's name, as a report is sent and as a reply or a state change is written | account service `GET /users/{user}`: `fullName`, or `name`, the login, where it is empty |
 | a sender's company, as a report is sent | account service `GET /users/{user}/unit`: `company`, or none where it is null or the account service answers 404 |
-
-| a report received, told to the owner | receiver `GET /owner`: `room`, the owner's private room; then receiver `POST /instructions` in that room |
-
-- **The owner's notice** (`docs/design.md`, 「Notices」) is queued after the report is written, apart from the
+| whether a console caller is the maker, on every console call | account service `POST /relations/check`: `user:<Owner-Key>` `admin` `platform:root` |
+| whether a sender owns the reports a call reads, the events of the stream among them | account service `POST /relations/checks`: `user:<Owner-Key>` `owner` `voc/report:<reportId>` for each |
+| the sender made the owner of a report sent, before it is written | account service `PUT /relations`: `user:<sender>` `owner` `voc/report:<reportId>`; `DELETE /relations` takes it away where the report then fails to stand |
+| the owner of every report kept, once as the service starts | account service `PUT /relations` for each report, a relation that stands changing nothing |
+| a report received, told to the makers | account service `POST /relations/subjects`: `admin` on `platform:root`, its users; for each, receiver `GET /accounts/{account}/private-room`: `room`; then receiver `POST /instructions` in each room once |
+- **The makers' notice** (`docs/design.md`, 「Notices」) is queued after the report is written, apart from the
   sender's request, which answers without waiting on it. The instruction names the room, `sort` `notice`,
   `publisher` `voc`, `kind` and `summary` `voc:report-received:<reportId>`, so two reports never replace each other's
   notice, and no `cause`, so it opens the turn of the agent answering the room as soon as it is queued. It is said as
@@ -132,12 +136,13 @@ probe」).
   (`<console address>/voc/<reportId>`, or `/voc/<reportId>` where `[console] address` is empty), `next` and `reason`,
   each an English sentence. The receiver's address and token are `RECEIVER_ADDRESS` and `RECEIVER_TOKEN` read from
   the data root's `env/receiver.env` afresh for every notice, each overridden by the `[receiver]` setting that names
-  it; the token goes into the requests' authorization and nowhere else. A receiver found nowhere, not reached,
-  refusing, or naming no private room leaves the notice unqueued and a line on the service's standard error naming
-  the report and why; nothing is retried.
+  it; the token goes into the requests' authorization and nowhere else. An account service or a receiver found
+  nowhere or not reached leaves the notice unqueued; a maker whose private room is missing (404), or whose
+  instruction the receiver refuses, is passed over and the others are told. Each leaves a line on the service's
+  standard error naming the report and why; nothing is retried.
 - **The credentials.** The account service's are its `[server] listen` and `token` from the data root's
-  `env/web.toml`, read afresh for every call, each overridden by the setting that names it. Each call carries
-  the caller's `Owner-Key` and `Owner-Role` as the console handed them.
+  `env/web.toml`, read afresh for every call, each overridden by the setting that names it. A read of a user
+  carries the caller's `Owner-Key` as the console handed it; a relation call carries the token alone.
 - **Faults.** A call waits for its answer; no clock cuts one. A read that fails, or answers anything but a success
   or, for the unit, the 404 that says the person stands in none — a person the account service does not know among
   them — fails the request that needed it with 502

@@ -11,13 +11,15 @@ histories, their replies and each side's read marks — in its own SQLite store 
 - **A document is optional.** Where one is written, it states concise structural facts and goals only, as
   "feature A works through B"; an existing one that says far more may be cut down to that.
 - **The unit owns its data.** Everything it masters stands in its own store and folder and nowhere else.
-- **The side is the console's role.** `administrator` is the maker and never sends a report; `member` is a sender
-  and reads their own reports alone, answered 404 for any other. No head of a unit reads the reports of the people
-  under it.
+- **Who reaches what is the account service's relations alone** (bmo-web `docs/accounts.md`, 「Relations」); the
+  unit keeps no permission rule or special case of its own and reads no role header. The maker holds `admin` on
+  `platform:root` and never sends a report; a sender owns each report they send (`owner` on `voc/report:<id>`) and
+  reads the reports they own alone, answered 404 for any other. No head of a unit reads the reports of the people
+  under it. A notice goes to the room of each account the work is for, never to a room named as one person's.
 - **A report carries the names it was signed with.** The sender's name and company, and each writer's name on a
   state change or a reply, are read from the account service as they are written and kept with them, so the maker
   reads a report without the sender's deployment (`docs/design.md`, 「A maker elsewhere」). A peer that does not
-  answer fails that request, saying so, and writes nothing. The receiver alone fails no request: the owner's notice
+  answer fails that request, saying so, and writes nothing. The receiver alone fails no request: the makers' notice
   of a report received is queued with it apart from the sender's request (`docs/design.md`, 「Notices」).
 - **A report is never changed or removed;** its state moves and its thread grows, each act kept with who and when.
 - **The sender's road is the report routes alone,** so a maker elsewhere is reached by putting one address in front

@@ -11,10 +11,10 @@ use bmo_voc::console::{DECLARATION, reach};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::support::{CONSOLE, Service, TOKEN, scratch, settings, stand};
+use crate::support::{CONSOLE, MAKER, Service, TOKEN, scratch, settings, stand};
 
 #[tokio::test]
-async fn every_route_is_guarded_and_the_role_names_the_side() {
+async fn every_route_is_guarded_and_the_relation_store_names_the_side_whatever_role_the_call_claims() {
   let service = Service::fresh().await;
   let get = async |bearer: Option<&str>, headers: &[(&str, &str)]| {
     let (status, answer) = service.ask(Method::GET, "/me", bearer, headers, None).await;
@@ -24,31 +24,31 @@ async fn every_route_is_guarded_and_the_role_names_the_side() {
   assert_eq!(get(None, &[]).await, (401, "unauthorized".to_owned()));
   assert_eq!(get(Some("wrong"), &[]).await, (401, "unauthorized".to_owned()));
   assert_eq!(get(Some(CONSOLE), &[("Owner-Role", "member")]).await, (403, "forbidden".to_owned()));
-  assert_eq!(get(Some(CONSOLE), &[("Owner-Key", "tester")]).await, (403, "forbidden".to_owned()));
-  assert_eq!(
-    get(Some(CONSOLE), &[("Owner-Key", "tester"), ("Owner-Role", "guest")]).await,
-    (403, "forbidden".to_owned())
-  );
+  assert_eq!(get(Some(CONSOLE), &[("Owner-Key", "tester")]).await, (200, String::new()));
   let long = "k".repeat(201);
   assert_eq!(get(Some(CONSOLE), &[("Owner-Key", &long), ("Owner-Role", "member")]).await.0, 403);
 
-  let me = async |role: &str| {
-    service
-      .ask(
-        Method::GET,
-        "/me",
-        Some(CONSOLE),
-        &[("Owner-Key", "tester"), ("Owner-Role", role)],
-        None,
-      )
-      .await
-  };
-  let sides = async |role: &str| {
-    let (status, answer) = me(role).await;
+  let sides = async |user: &str, role: &str| {
+    let (status, answer) = service
+      .ask(Method::GET, "/me", Some(CONSOLE), &[("Owner-Key", user), ("Owner-Role", role)], None)
+      .await;
     (status, answer["user"].clone(), answer["side"].clone())
   };
-  assert_eq!(sides("member").await, (200, json!("tester"), json!("sender")));
-  assert_eq!(sides("administrator").await, (200, json!("tester"), json!("maker")));
+  assert_eq!(sides("tester", "member").await, (200, json!("tester"), json!("sender")));
+  assert_eq!(sides("tester", "administrator").await, (200, json!("tester"), json!("sender")));
+  assert_eq!(sides(MAKER, "member").await, (200, json!(MAKER), json!("maker")));
+  assert_eq!(sides(MAKER, "guest").await, (200, json!(MAKER), json!("maker")));
+  service.stand.administer(MAKER, false);
+  assert_eq!(sides(MAKER, "administrator").await, (200, json!(MAKER), json!("sender")));
+  service.stand.fail_relations(true);
+  let (status, refused) =
+    service.ask(Method::GET, "/me", Some(CONSOLE), &[("Owner-Key", "tester")], None).await;
+  assert_eq!(
+    (status, refused["code"].as_str()),
+    (502, Some("upstream-failed")),
+    "an unanswered check refuses"
+  );
+  service.stand.fail_relations(false);
 
   let (status, refusal) = service.sender("tester", Method::GET, "/nowhere/at/all", None).await;
   assert_eq!((status, refusal["code"].as_str()), (404, Some("no-route")));

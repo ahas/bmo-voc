@@ -721,6 +721,16 @@
               }
             },
             "description": "`forbidden`: the token is right but the caller may not do this\n`sender-side`: a state moved, or the companies read, by a sender"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
         "summary": "The companies the reports were sent from, each named as the latest report from it names it, by name; the maker and a reader of everything alone.",
@@ -730,6 +740,7 @@
         "x-codes": [
           "unauthorized",
           "forbidden",
+          "upstream-failed",
           "sender-side"
         ]
       }
@@ -971,9 +982,19 @@
               }
             },
             "description": "`gone`: a resume from before the events the service keeps"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
-        "summary": "The events the voc unit publishes, as a server-sent stream, or a page to Accept: application/json: every one to the maker and a reader of everything, a sender's own reports' alone to a sender.",
+        "summary": "The events the voc unit publishes, as a server-sent stream, or a page to Accept: application/json: every one to the maker and a reader of everything, the events of the reports a sender owns alone to a sender.",
         "tags": [
           "events-stream"
         ],
@@ -981,7 +1002,8 @@
           "bad-request",
           "unauthorized",
           "forbidden",
-          "gone"
+          "gone",
+          "upstream-failed"
         ]
       }
     },
@@ -1063,6 +1085,16 @@
               }
             },
             "description": "`forbidden`: the token is right but the caller may not do this"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
         "summary": "The reader: their user, and their side, the maker, a sender or a reader of everything.",
@@ -1071,7 +1103,8 @@
         ],
         "x-codes": [
           "unauthorized",
-          "forbidden"
+          "forbidden",
+          "upstream-failed"
         ]
       }
     },
@@ -1200,16 +1233,27 @@
               }
             },
             "description": "`forbidden`: the token is right but the caller may not do this"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
-        "summary": "The reports the caller reads, newest activity first: a sender's own alone; the maker and a reader of everything filter by kind, state and company, which a sender's call is answered as if it did not name.",
+        "summary": "The reports the caller reads, newest activity first: a sender's own, the ones they own, alone; the maker and a reader of everything filter by kind, state and company, which a sender's call is answered as if it did not name.",
         "tags": [
           "reports"
         ],
         "x-codes": [
           "bad-request",
           "unauthorized",
-          "forbidden"
+          "forbidden",
+          "upstream-failed"
         ]
       },
       "post": {
@@ -1397,6 +1441,16 @@
               }
             },
             "description": "`not-found`: nothing the caller reads stands at what the path names"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
         "summary": "One report whole; another sender's is not found.",
@@ -1407,7 +1461,8 @@
           "bad-request",
           "unauthorized",
           "forbidden",
-          "not-found"
+          "not-found",
+          "upstream-failed"
         ]
       }
     },
@@ -1494,6 +1549,16 @@
               }
             },
             "description": "`failed`: the service failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
         "summary": "An attachment's bytes with its type and file name: a PNG, JPEG, GIF or WebP picture inline, any other file as an attachment to save, every answer with X-Content-Type-Options: nosniff.",
@@ -1505,7 +1570,8 @@
           "unauthorized",
           "forbidden",
           "not-found",
-          "failed"
+          "failed",
+          "upstream-failed"
         ]
       }
     },
@@ -1676,6 +1742,16 @@
               }
             },
             "description": "`not-found`: nothing the caller reads stands at what the path names"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
         "summary": "The caller's side's read mark on the report set to now.",
@@ -1686,7 +1762,8 @@
           "bad-request",
           "unauthorized",
           "forbidden",
-          "not-found"
+          "not-found",
+          "upstream-failed"
         ]
       }
     },
@@ -1834,6 +1911,16 @@
               }
             },
             "description": "`forbidden`: the token is right but the caller may not do this"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the account service failed a read a call needed; nothing of the call is written"
           }
         },
         "summary": "How many reports are unread by the caller's side; 0 for a reader of everything.",
@@ -1842,7 +1929,8 @@
         ],
         "x-codes": [
           "unauthorized",
-          "forbidden"
+          "forbidden",
+          "upstream-failed"
         ]
       }
     }
