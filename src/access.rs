@@ -117,6 +117,13 @@ pub async fn reads(app: &App, caller: &Caller, reports: &[String]) -> Answer<Vec
   peers::hold(&http, &reach, &asked).await.map_err(upstream)
 }
 
+/// The makers: the users holding the maker's relation on the platform. An unanswered read refuses the request.
+pub async fn makers(app: &App) -> Answer<Vec<String>> {
+  let reach = peers::accounts(&app.settings).map_err(upstream)?;
+  let http = peers::http(&reach.address);
+  peers::holders(&http, &reach, MAKER, PLATFORM).await.map_err(upstream)
+}
+
 /// Whether the caller reads one report.
 pub async fn reads_one(app: &App, caller: &Caller, report: &str) -> Answer<bool> {
   Ok(reads(app, caller, &[report.to_owned()]).await?.first().copied().unwrap_or(false))

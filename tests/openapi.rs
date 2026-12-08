@@ -49,6 +49,13 @@ fn the_document_states_every_route_and_nothing_else() {
   assert_eq!(document["info"]["version"], env!("CARGO_PKG_VERSION"));
   assert_eq!(
     document["x-events"],
-    serde_json::json!(["report.received", "report.answered", "report.followed", "report.changed"])
+    serde_json::json!([
+      "report.received",
+      "report.answered",
+      "report.followed",
+      "report.changed",
+      "inbox.received",
+      "inbox.followed"
+    ])
   );
 }

@@ -89,12 +89,14 @@
     },
     "notice": {
       "report": {
-        "received": {
-          "title": "新しい意見が届きました",
-          "body": "{title}"
-        },
         "answered": {
           "title": "送信した意見に回答がありました",
+          "body": "{title}"
+        }
+      },
+      "inbox": {
+        "received": {
+          "title": "新しい意見が届きました",
           "body": "{title}"
         },
         "followed": {

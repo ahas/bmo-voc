@@ -17,13 +17,13 @@ use super::{Answer, Served, body, bounds, path, query};
 use crate::access::{self, Caller, caller, upstream};
 use crate::app::App;
 use crate::error::ApiError;
-use crate::events::{ANSWERED, CHANGED, FOLLOWED, RECEIVED};
+use crate::events::{ANSWERED, CHANGED, FOLLOWED, INBOX_FOLLOWED, INBOX_RECEIVED, RECEIVED};
 use crate::notices;
 use crate::peers;
 use crate::store::{self, Filter, Head, Sent, fresh_id, moment};
 use crate::wire::{
-  Attachment, Kind, NewReply, NewReport, Page, Person, Reply, Report, ReportChanged, ReportEvent,
-  ReportSummary, ReportsQuery, Side, State as ReportState, StateWrite,
+  Attachment, Kind, MakerEvent, NewReply, NewReport, Page, Person, Reply, Report, ReportChanged,
+  ReportEvent, ReportSummary, ReportsQuery, Side, State as ReportState, StateWrite,
 };
 
 /// The most characters a title holds once trimmed.
@@ -77,6 +77,19 @@ fn whole(app: &App, id: &str, side: Side) -> Answer<Report> {
 }
 
 /// The data every event of a report carries.
+/// `event` told to each of `makers`, one event naming each.
+fn told(app: &App, kind: &str, event: &ReportEvent, makers: &[String]) {
+  for maker in makers {
+    app.events.publish(
+      kind,
+      MakerEvent {
+        report: event.clone(),
+        maker: maker.clone(),
+      },
+    );
+  }
+}
+
 fn event_of(head: &Head) -> ReportEvent {
   ReportEvent {
     report_id: head.id.clone(),
@@ -304,6 +317,8 @@ pub(super) async fn send(
     attachments: files.iter().map(|(attachment, _)| attachment.clone()).collect(),
     at: moment(),
   };
+  // The makers it is told to are read before anything is written, so a read that fails writes nothing.
+  let makers = access::makers(app).await?;
   // The sender owns the report from the moment it stands, so the relation is written first; a report that
   // does not come to stand takes it away again.
   let owned = access::ownership(&sent.sender.user, &sent.id);
@@ -324,16 +339,15 @@ pub(super) async fn send(
     }
     return Err(why);
   }
-  app.events.publish(
-    RECEIVED,
-    ReportEvent {
-      report_id: sent.id.clone(),
-      sender: sent.sender.user.clone(),
-      title: sent.title.clone(),
-      kind,
-    },
-  );
-  notices::tell_received(Arc::clone(app), sent.clone());
+  let event = ReportEvent {
+    report_id: sent.id.clone(),
+    sender: sent.sender.user.clone(),
+    title: sent.title.clone(),
+    kind,
+  };
+  app.events.publish(RECEIVED, &event);
+  told(app, INBOX_RECEIVED, &event, &makers);
+  notices::tell_received(Arc::clone(app), sent.clone(), makers);
   Ok((StatusCode::CREATED, Json(whole(app, &sent.id, caller.side)?)).into_response())
 }
 
@@ -412,6 +426,8 @@ pub(super) async fn reply(
   markdown("A reply's body", &written.body)?;
   let head = readable(app, &caller, &id).await?;
   let name = writer_name(app, &caller, &user).await?;
+  // A sender's reply is told to the makers, read before it is written.
+  let makers = if caller.side == Side::Sender { access::makers(app).await? } else { Vec::new() };
   let reply = Reply {
     id: fresh_id(),
     side: caller.side,
@@ -420,8 +436,13 @@ pub(super) async fn reply(
     at: moment(),
   };
   app.store.transact(|transaction| store::insert_reply(transaction, &head.id, &reply))?;
-  let kind = if caller.side == Side::Maker { ANSWERED } else { FOLLOWED };
-  app.events.publish(kind, event_of(&head));
+  if caller.side == Side::Maker {
+    app.events.publish(ANSWERED, event_of(&head));
+  } else {
+    let event = event_of(&head);
+    app.events.publish(FOLLOWED, &event);
+    told(app, INBOX_FOLLOWED, &event, &makers);
+  }
   Ok((StatusCode::CREATED, Json(reply)).into_response())
 }
 

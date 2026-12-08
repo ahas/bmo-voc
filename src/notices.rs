@@ -9,9 +9,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use crate::access::{MAKER, PLATFORM};
 use crate::app::App;
-use crate::peers::{self, Reach, address, http};
+use crate::peers::{Reach, address, http};
 use crate::settings::Settings;
 use crate::store::Sent;
 
@@ -115,13 +114,6 @@ async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Opt
   Ok(Some(serde_json::from_str(&text).unwrap_or(Value::Null)))
 }
 
-/// The accounts the work of a report received is for: the users holding the maker's relation.
-async fn makers(app: &App) -> Result<Vec<String>, String> {
-  let reach = peers::accounts(&app.settings).map_err(|fault| fault.to_string())?;
-  let http = http(&reach.address);
-  peers::holders(&http, &reach, MAKER, PLATFORM).await.map_err(|fault| fault.to_string())
-}
-
 /// An address under the receiver's, each segment encoded as one.
 fn under(reach: &Reach, segments: &[&str]) -> Result<reqwest::Url, String> {
   let mut url = reqwest::Url::parse(&reach.address).map_err(|why| format!("{}: {why}", reach.address))?;
@@ -149,8 +141,7 @@ async fn private_room(reach: &Reach, http: &reqwest::Client, account: &str) -> R
 
 /// `sent` told to each maker in their own private room, each room once; a maker who keeps none, or whose room
 /// the receiver does not take it in, is told nowhere and the log says so.
-async fn queued(app: &App, sent: &Sent) -> Result<(), String> {
-  let makers = makers(app).await?;
+async fn queued(app: &App, sent: &Sent, makers: Vec<String>) -> Result<(), String> {
   let reach = receiver(&app.settings)?;
   let http = http(&reach.address);
   let kind = format!("{CODE}:{}", sent.id);
@@ -194,10 +185,10 @@ async fn queued(app: &App, sent: &Sent) -> Result<(), String> {
   Ok(())
 }
 
-/// `sent` told to the makers in the background, so the sender's request waits on nothing of it.
-pub fn tell_received(app: Arc<App>, sent: Sent) {
+/// `sent` told to `makers`, read in the sender's request, in the background, so the request waits on nothing of it.
+pub fn tell_received(app: Arc<App>, sent: Sent, makers: Vec<String>) {
   tokio::spawn(async move {
-    if let Err(why) = queued(&app, &sent).await {
+    if let Err(why) = queued(&app, &sent, makers).await {
       eprintln!("bmo-voc: report {} was not told to the makers: {why}", sent.id);
     }
   });

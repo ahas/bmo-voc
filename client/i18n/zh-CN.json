@@ -89,12 +89,14 @@
     },
     "notice": {
       "report": {
-        "received": {
-          "title": "收到新意见",
-          "body": "{title}"
-        },
         "answered": {
           "title": "你发送的意见已有回复",
+          "body": "{title}"
+        }
+      },
+      "inbox": {
+        "received": {
+          "title": "收到新意见",
           "body": "{title}"
         },
         "followed": {

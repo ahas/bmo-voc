@@ -1,6 +1,6 @@
-//! The event stream (`docs/api.md`, 「Events the voc unit publishes」): an event reaches the maker and a reader of
-//! everything always, and a sender for the reports they own alone, judged on the account service's relations for
-//! the report its data names.
+//! The event stream (`docs/api.md`, 「Events the voc unit publishes」): an event told to one maker reaches that
+//! maker and a reader of everything; any other reaches every maker and a reader of everything, and a sender for the
+//! reports they own alone, judged on the account service's relations for the report its data names.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -17,14 +17,22 @@ use super::{Answer, Served, query};
 use crate::access::{self, Caller, caller, header_text};
 use crate::app::App;
 use crate::error::ApiError;
-use crate::wire::{EventsQuery, Page, StreamEvent};
+use crate::events::TOLD;
+use crate::wire::{EventsQuery, Page, Side, StreamEvent};
 
 /// How often a comment line keeps a stream open.
 const KEEP_OPEN: Duration = Duration::from_secs(15);
 
-/// Whether an event reaches a caller: every event the maker and a reader of everything, the events of a report
-/// they own alone a sender. A check the account service does not answer passes the event over.
+/// Whether an event reaches a caller: an event told to one maker that maker and a reader of everything alone;
+/// any other every maker and a reader of everything, and a sender where they own its report. A check the account
+/// service does not answer passes the event over.
 async fn reaches(app: &App, caller: &Caller, event: &StreamEvent) -> bool {
+  if TOLD.contains(&event.kind.as_str()) {
+    return match caller.user.as_deref() {
+      None => true,
+      Some(user) => caller.side == Side::Maker && event.data["maker"].as_str() == Some(user),
+    };
+  }
   let Some(report) = event.data["reportId"].as_str() else {
     return false;
   };

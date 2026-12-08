@@ -133,6 +133,36 @@
         ],
         "type": "object"
       },
+      "MakerEvent": {
+        "description": "`inbox.received` and `inbox.followed`: the report's event told to one maker.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "maker": {
+            "description": "The user id of the maker it is told to.",
+            "type": "string"
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "sender": {
+            "description": "The sender's user id.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reportId",
+          "sender",
+          "title",
+          "kind",
+          "maker"
+        ],
+        "type": "object"
+      },
       "Me": {
         "description": "`GET /me`.",
         "properties": {
@@ -1967,6 +1997,12 @@
     "the account service"
   ],
   "x-event-data": {
+    "inbox.followed": {
+      "$ref": "#/components/schemas/MakerEvent"
+    },
+    "inbox.received": {
+      "$ref": "#/components/schemas/MakerEvent"
+    },
     "report.answered": {
       "$ref": "#/components/schemas/ReportEvent"
     },
@@ -1984,7 +2020,9 @@
     "report.received",
     "report.answered",
     "report.followed",
-    "report.changed"
+    "report.changed",
+    "inbox.received",
+    "inbox.followed"
   ],
   "x-layer": "downstream"
 }

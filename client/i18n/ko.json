@@ -89,12 +89,14 @@
     },
     "notice": {
       "report": {
-        "received": {
-          "title": "새 의견이 접수되었습니다",
-          "body": "{title}"
-        },
         "answered": {
           "title": "보낸 의견에 답변이 왔습니다",
+          "body": "{title}"
+        }
+      },
+      "inbox": {
+        "received": {
+          "title": "새 의견이 접수되었습니다",
           "body": "{title}"
         },
         "followed": {

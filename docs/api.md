@@ -88,8 +88,12 @@ sender's user id), `title` and `kind`:
 | `report.answered` | the maker replied | |
 | `report.followed` | the sender replied | |
 | `report.changed` | the maker moved its state | `state` |
+| `inbox.received` | a sender sent a report, told to one maker: one for each account holding `admin` on `platform:root` | `maker` |
+| `inbox.followed` | the sender replied, told to one maker as `inbox.received` is | `maker` |
 
-An event reaches the maker and a reader of everything always, and a sender for the reports they own alone. The service
+An event told to one maker reaches that maker and a reader of everything alone. Any other reaches every maker and a
+reader of everything, and a sender for the reports they own alone. The makers are read from the account service in the
+request that sends the report or the reply, before anything is written. The service
 keeps the events since it started, at most the last 1000, numbered upward from its start's moment in milliseconds
 times 1000; a resume from before them is 410 `gone`.
 
@@ -102,11 +106,11 @@ same guard over the routes the screens call. This service supplies the face:
 
 - **its declaration** of the manifest fields it decides: name `voc`, title `voc.title`, icon
   `i-material-symbols-campaign-outline`, screen path `/voc`, service name `voc`, API prefix `/`, role `member` and the
-  owner key; the entry in the `account` section, and in `administration` for an `administrator` (the contract's
-  sections by role), named by `voc.member_title` for a `member` and by the title for an `administrator` (the contract's
-  names by role); events (the stream above), with the notice kinds `report.received`, `report.answered` and
-  `report.followed`, each opening `/voc/{reportId}`, the first and the last read by the readers holding the
-  `administrator` role and `report.answered` by the account its `sender` names; the sidebar count read from
+  owner key; the entry in the `account` section for every reader under the title, with no section or name by role,
+  so no role decides what a reader is shown, and the screen draws the side `/me` answers; events (the stream above),
+  with the notice kinds `inbox.received`, `report.answered` and `inbox.followed`, each opening `/voc/{reportId}`,
+  each ringing the one account its member names, the first and the last by `maker` and `report.answered` by
+  `sender`; the sidebar count read from
   `/unread` under `count`; no calls, socket, relays or share reads;
 - **the bundle build's folder** (`[console] folder`), as bmo-ui's bundle build writes it: `bundle.js`, `bundle.css`,
   `words.json` and `layer.json`, read once at start;

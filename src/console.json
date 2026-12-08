@@ -8,19 +8,17 @@
   "role": "member",
   "ownerKey": true,
   "sidebarSection": "account",
-  "sidebarSections": { "administrator": "administration" },
-  "sidebarTitles": { "member": "voc.member_title" },
   "events": true,
-  "pushKinds": ["report.received", "report.answered", "report.followed"],
+  "pushKinds": ["inbox.received", "report.answered", "inbox.followed"],
   "pushPlaces": {
-    "report.received": "/voc/{reportId}",
+    "inbox.received": "/voc/{reportId}",
     "report.answered": "/voc/{reportId}",
-    "report.followed": "/voc/{reportId}"
+    "inbox.followed": "/voc/{reportId}"
   },
   "pushReaders": {
-    "report.received": { "role": "administrator" },
+    "inbox.received": { "field": "maker" },
     "report.answered": { "field": "sender" },
-    "report.followed": { "role": "administrator" }
+    "inbox.followed": { "field": "maker" }
   },
   "sidebarUnread": { "path": "/unread", "field": "count" }
 }

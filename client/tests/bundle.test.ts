@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { consoleManifest, noticeReaders, sectionFor, titleFor } from "bmo-ui/shared/console-manifest";
 import { parse } from "vue/compiler-sfc";
 
 import { WORDED_CODES } from "../app/domain/codes";
@@ -49,7 +50,7 @@ test("every pack's word fills the same placeholders as the English one", () => {
   }
 });
 
-test("the title keys the manifest names, its own and a member's, stand in every pack", () => {
+test("the title keys, the manifest's and the sender's list's, stand in every pack", () => {
   expect(word(EN, "voc.title")).toBe("Customer voice");
   expect(word(EN, "voc.member_title")).toBe("Contact");
 
@@ -84,7 +85,7 @@ test("every error code of the API a screen can meet has its words", () => {
 
 test("every notice kind the API names rings in words of every pack", () => {
   const console = apiSection("Console");
-  const kinds = [...console.slice(console.indexOf("notice kinds")).matchAll(/`(report\.[a-z]+)`/g)].map((match) => match[1]!);
+  const kinds = [...console.slice(console.indexOf("notice kinds")).matchAll(/`((?:report|inbox)\.[a-z]+)`/g)].map((match) => match[1]!);
 
   expect(new Set(kinds).size).toBe(3);
 
@@ -142,4 +143,21 @@ test("no Korean stands in the sources", () => {
   for (const file of [...sources("app", ".vue"), ...sources("app", ".ts"), ...sources("shared", ".ts"), ...sources("console", ".ts"), ...sources("tests", ".ts")]) {
     expect(readFileSync(file, "utf8"), `${basename(file)} carries Korean`).not.toMatch(HANGUL);
   }
+});
+
+test("no role decides whom a notice rings or where the entry stands and how it is named", () => {
+  // The service's declaration, filled with the files the console face names, read by bmo-ui's own reading.
+  const declared = JSON.parse(readFileSync(join(ROOT, "..", "src", "console.json"), "utf8")) as Record<string, unknown>;
+  const manifest = consoleManifest({ ...declared, layer: "1", bundle: "/console/bundle.js", words: "/console/words.json" });
+  const member = { reportId: "a1", sender: "17", maker: "42", title: "Told", kind: "bug" };
+
+  expect(manifest.pushKinds.length).toBe(3);
+  for (const kind of manifest.pushKinds) {
+    const readers = noticeReaders(manifest, kind, member);
+
+    expect(readers, kind).toEqual({ account: kind === "report.answered" ? "17" : "42" });
+    expect(noticeReaders(manifest, kind, { reportId: "a1" }), kind).toEqual({ account: null });
+  }
+  expect(sectionFor(manifest, "member")).toBe(sectionFor(manifest, "administrator"));
+  expect(titleFor(manifest, "member")).toBe(titleFor(manifest, "administrator"));
 });

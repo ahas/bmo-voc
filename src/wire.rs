@@ -358,6 +358,15 @@ pub struct ReportEvent {
   pub kind: Kind,
 }
 
+/// `inbox.received` and `inbox.followed`: the report's event told to one maker.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MakerEvent {
+  #[serde(flatten)]
+  pub report: ReportEvent,
+  /// The user id of the maker it is told to.
+  pub maker: String,
+}
+
 /// `report.changed`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ReportChanged {

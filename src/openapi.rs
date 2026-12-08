@@ -9,10 +9,10 @@ use schemars::generate::{SchemaGenerator, SchemaSettings};
 use serde_json::{Map, Value, json};
 
 use crate::error::CODES;
-use crate::events::{ANSWERED, CHANGED, FOLLOWED, KINDS, RECEIVED};
+use crate::events::{ANSWERED, CHANGED, FOLLOWED, INBOX_FOLLOWED, INBOX_RECEIVED, KINDS, RECEIVED};
 use crate::wire::{
-  Company, EventsQuery, Health, Me, NewReply, NewReport, Page, Reply, Report, ReportChanged, ReportEvent,
-  ReportSummary, ReportsQuery, StateWrite, StreamEvent, Unread, WireError,
+  Company, EventsQuery, Health, MakerEvent, Me, NewReply, NewReport, Page, Reply, Report, ReportChanged,
+  ReportEvent, ReportSummary, ReportsQuery, StateWrite, StreamEvent, Unread, WireError,
 };
 
 const SCHEMAS: &str = "/components/schemas";
@@ -374,6 +374,8 @@ pub fn openapi() -> Value {
     ANSWERED: g.subschema_for::<ReportEvent>(),
     FOLLOWED: g.subschema_for::<ReportEvent>(),
     CHANGED: g.subschema_for::<ReportChanged>(),
+    INBOX_RECEIVED: g.subschema_for::<MakerEvent>(),
+    INBOX_FOLLOWED: g.subschema_for::<MakerEvent>(),
   });
   json!({
     "openapi": "3.1.0",
