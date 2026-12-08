@@ -265,7 +265,7 @@ pub fn unowned(connection: &Connection) -> Answer<Vec<(String, String)>> {
 }
 
 /// A report's owner relation marked written.
-pub fn owner_written(connection: &Connection, report: &str) -> Answer<()> {
+pub fn owner_written(connection: &Transaction, report: &str) -> Answer<()> {
   connection.execute("UPDATE reports SET owner_written = 1 WHERE id = ?1", params![report])?;
   Ok(())
 }

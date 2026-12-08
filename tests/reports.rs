@@ -401,31 +401,48 @@ async fn a_failing_account_service_fails_each_write_that_needs_it_and_nothing_is
   service.stop().await;
 }
 
+/// `report` marked in the store of the service kept in `folder` as kept before its owner relation was written, and
+/// put `after` every other report the pass at start goes through, where asked.
+fn unwritten(folder: &std::path::Path, report: &str, after: bool) {
+  let shift = if after { 1_000_000 } else { 0 };
+  rusqlite::Connection::open(store_file(folder))
+    .unwrap()
+    .execute(
+      "UPDATE reports SET owner_written = 0, sent_at = sent_at + ?2 WHERE id = ?1",
+      rusqlite::params![report, shift],
+    )
+    .unwrap();
+}
+
 #[tokio::test]
 async fn the_owner_of_a_report_kept_before_its_relation_is_written_once_as_the_service_starts() {
   let stand = stand().await;
   let folder = scratch();
   let service = Service::start(&stand, folder.clone()).await;
   let id = service.sent(SENDER, "bug", "Kept from before").await;
+  // The pass writes the reports in the order they were sent, so the PUT of a report it takes last says it is
+  // through with every one before.
+  let last = service.sent(OTHER_SENDER, "bug", "Taken last").await;
   service.stop().await;
-  rusqlite::Connection::open(store_file(&folder))
-    .unwrap()
-    .execute("UPDATE reports SET owner_written = 0 WHERE id = ?1", [&id])
-    .unwrap();
+  unwritten(&folder, &id, false);
+  unwritten(&folder, &last, true);
   stand.disown(SENDER, &id);
-  let written = stand.relation_calls().iter().filter(|call| call.route == "put").count();
+  let puts = || stand.relation_calls().iter().filter(|call| call.route == "put").count();
+  let written = puts();
 
   let service = Service::start(&stand, folder.clone()).await;
-  stand.relation_calls_of("put", written + 1).await;
+  stand.relation_calls_of("put", written + 2).await;
   assert!(stand.relations().contains(&owner_tuple(SENDER, &id)));
   let (status, read) = service.sender(SENDER, Method::GET, &format!("/reports/{id}"), None).await;
   assert_eq!((status, read["title"].as_str()), (200, Some("Kept from before")));
   service.stop().await;
 
+  unwritten(&folder, &last, false);
   stand.disown(SENDER, &id);
   let service = Service::start(&stand, folder).await;
+  stand.relation_calls_of("put", written + 3).await;
+  assert_eq!(puts(), written + 3, "the pass wrote the last report's owner alone");
   let (status, _) = service.sender(SENDER, Method::GET, &format!("/reports/{id}"), None).await;
   assert_eq!(status, 404, "an owner taken away after it was written is not written again");
-  assert_eq!(stand.relation_calls().iter().filter(|call| call.route == "put").count(), written + 1);
   service.stop().await;
 }

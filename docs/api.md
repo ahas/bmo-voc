@@ -21,8 +21,8 @@ The service listens on the loopback at the address its settings name (`[server] 
 
 - **Refusals of the caller:** no credential or a wrong one is 401 `unauthorized`; a console call with no
   `Owner-Key`, a blank one or one longer than 200 characters is 403 `forbidden`; a write by a reader of everything,
-  a read mark among them, is 403 `forbidden`. The console face admits a console call by the console's `Owner-Role`
-  as its contract asks; past it the service reads no role, and the relations alone decide the side and the reach.
+  a read mark among them, is 403 `forbidden`. Where the console face stands, it admits a console call by the
+  console's `Owner-Role` as its contract asks; past it the service reads no role, and the relations alone decide the side and the reach.
 - **A relation check the account service does not answer** fails the request with 502 `upstream-failed`, and
   nothing of it is read or written.
 - **Refusals of the side:** a report sent by the maker is 403 `maker-side`; a state moved by a sender is 403

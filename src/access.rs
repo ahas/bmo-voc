@@ -76,7 +76,7 @@ pub async fn own_every_report(app: Arc<App>) {
       eprintln!("bmo-voc: the owner of report {report} was not written: {fault}");
       continue;
     }
-    if let Err(why) = app.store.read(|connection| store::owner_written(connection, &report)) {
+    if let Err(why) = app.store.transact(|transaction| store::owner_written(transaction, &report)) {
       eprintln!("bmo-voc: the owner of report {report} was written and not marked: {}", why.error);
     }
   }
