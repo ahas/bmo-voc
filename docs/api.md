@@ -19,7 +19,7 @@ The service listens on the loopback at the address its settings name (`[server] 
 | the console | the console credential (`[console] token`) and `Owner-Key` | the signed-in person: the maker where the account service's relations hold `admin` on `platform:root` for the user, a sender otherwise |
 | a reader of everything | the service token (`[server] token`) alone | nobody: it reads every report and writes nothing |
 | a person's read of the events | the console credential and `Owner-Key`, on `GET /events` | the signed-in person, judged on the account service's relations alone and never on a role header: the maker reads every event, a sender reads the events of the reports they hold `owner` on, and a person who holds neither is refused 403 `forbidden` |
-| the console's own read of the events | the console credential with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else, where the account service holds `system:root` a `viewer` of `voc/stream:events`; 403 `forbidden` where it does not |
+| the console's own read of the events | the console credential with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else, where the account service holds `system:root` a `viewer` of `voc/stream:events`; 403 `forbidden` where it does not, does not answer or is not named in the settings |
 
 - **Refusals of the caller:** no credential or a wrong one is 401 `unauthorized`; a console call with no
   `Owner-Key`, a blank one or one longer than 200 characters is 403 `forbidden`; a write by a reader of everything,

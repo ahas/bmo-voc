@@ -199,8 +199,26 @@ async fn the_console_s_own_read_of_the_events_takes_every_one_and_a_person_s_rea
     "no role lets the read through where the platform holds no relation on the stream"
   );
   service.stand.fail_relations(true);
-  assert_eq!(kinds(&[]).await.0, 502, "an unanswered check refuses the read");
+  assert_eq!(
+    kinds(&[]).await.0,
+    403,
+    "an unanswered check refuses the read as a relation that does not hold"
+  );
   service.stand.fail_relations(false);
+  let unnamed = Service::start_with(&service.stand, scratch(), |mut settings| {
+    settings.accounts = Default::default();
+    settings
+  })
+  .await;
+  let (status, refused) = unnamed
+    .ask(Method::GET, "/events", Some(CONSOLE), &[("accept", "application/json")], None)
+    .await;
+  assert_eq!(
+    (status, refused["code"].as_str()),
+    (403, Some("forbidden")),
+    "no account service named holds no read for the platform"
+  );
+  unnamed.stop().await;
   let (status, refusal) = service
     .ask(Method::GET, "/me", Some(CONSOLE), &[("Owner-Role", "administrator")], None)
     .await;

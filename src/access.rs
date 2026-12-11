@@ -205,15 +205,16 @@ pub fn credential(app: &App, headers: &HeaderMap) -> Answer<bool> {
 /// Who reads the event stream: as `caller`, but the console's credential carrying no `Owner-Key` header at all is
 /// the console service's own read, which reads every event to ring each by the field it names and writes nothing,
 /// and is let only where the account service holds the platform a viewer of the stream, the relation this service
-/// writes as it starts; a person's read still carries their key and is judged on the relations alone, never on a
-/// role header: the maker where they hold `admin` on the platform, a sender where they hold `owner` on a report
+/// writes as it starts, and refused 403 where it does not, does not answer or is not named; a person's read still
+/// carries their key and is judged on the relations alone, never on a role header: the maker where they hold `admin` on the platform, a sender where they hold `owner` on a report
 /// they sent, and a person who holds neither is refused.
 pub async fn event_reader(app: &App, headers: &HeaderMap) -> Answer<Caller> {
   if !credential(app, headers)? && !headers.contains_key("owner-key") {
-    let reach = peers::accounts(&app.settings).map_err(upstream)?;
+    let refused = || ApiError::forbidden("The platform holds no read of this service's events.");
+    let reach = peers::accounts(&app.settings).map_err(|_| refused())?;
     let http = peers::http(&reach.address);
-    if !peers::holds(&http, &reach, &stream_reading()).await.map_err(upstream)? {
-      return Err(ApiError::forbidden("The platform holds no read of this service's events."));
+    if !peers::holds(&http, &reach, &stream_reading()).await.unwrap_or(false) {
+      return Err(refused());
     }
     return Ok(Caller {
       user: None,

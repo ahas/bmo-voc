@@ -575,7 +575,16 @@ impl Service {
   /// The service started over `stand` with its store, attachments and console bundle in `folder`. Its listener is
   /// bound before it is served, so a call made at once waits in the listener's queue.
   pub async fn start(stand: &Stand, folder: PathBuf) -> Self {
-    let settings = settings(stand, &folder);
+    Self::start_with(stand, folder, |settings| settings).await
+  }
+
+  /// As `start`, with the settings changed by `change` before the service reads them.
+  pub async fn start_with(
+    stand: &Stand,
+    folder: PathBuf,
+    change: impl FnOnce(Settings) -> Settings,
+  ) -> Self {
+    let settings = change(settings(stand, &folder));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let (stop, stopped) = oneshot::channel();
