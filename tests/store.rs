@@ -36,3 +36,41 @@ fn every_migration_is_applied_once_and_a_newer_file_is_refused() {
     "a store holding a migration this binary does not know is refused"
   );
 }
+
+// A store file holding one report written with the kind and state words given, and the id it stands under.
+fn holding(kind: &str, state: &str) -> (Store, &'static str) {
+  let path = scratch().join("voc.db");
+  drop(Store::open(&path).unwrap());
+  Connection::open(&path)
+    .unwrap()
+    .execute(
+      "INSERT INTO reports (id, kind, title, body, state, sender_user, sender_name, context_path, \
+       context_console_version, context_browser, sent_at, activity_at, maker_activity_at) \
+       VALUES ('r1', ?1, 't', 'b', ?2, 'u', 'U', '/', '1', 'b', 1, 1, 1)",
+      [kind, state],
+    )
+    .unwrap();
+  (Store::open(&path).unwrap(), "r1")
+}
+
+#[test]
+fn a_report_whose_kind_and_state_words_read_is_answered() {
+  let (store, id) = holding("bug", "received");
+  let head = store.read(|connection| bmo_voc::store::head(connection, id)).unwrap().unwrap();
+
+  assert_eq!((head.kind, head.state), (bmo_voc::wire::Kind::Bug, bmo_voc::wire::State::Received));
+}
+
+#[test]
+fn a_stored_kind_or_state_that_does_not_read_fails_naming_the_word() {
+  for (kind, state, word) in
+    [("bogus-kind", "received", "bogus-kind"), ("bug", "bogus-state", "bogus-state")]
+  {
+    let (store, id) = holding(kind, state);
+    let refused = store
+      .read(|connection| bmo_voc::store::head(connection, id))
+      .expect_err("an unreadable word fails");
+
+    assert!(refused.error.contains(word), "{}", refused.error);
+  }
+}

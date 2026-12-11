@@ -102,7 +102,7 @@ fn event_of(head: &Head) -> ReportEvent {
 /// What the account service calls the writer of an act.
 async fn writer_name(app: &App, caller: &Caller, user: &str) -> Answer<String> {
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address);
+  let http = peers::http(&reach.address).map_err(upstream)?;
   peers::name(&http, &reach, caller, user).await.map_err(upstream)
 }
 
@@ -290,7 +290,7 @@ pub(super) async fn send(
   let (kind, report) = written(part)?;
 
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address);
+  let http = peers::http(&reach.address).map_err(upstream)?;
   let name = peers::name(&http, &reach, &caller, &user).await.map_err(upstream)?;
   let company = peers::company(&http, &reach, &caller, &user).await.map_err(upstream)?;
 

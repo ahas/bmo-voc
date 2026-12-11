@@ -191,14 +191,19 @@ fn summary_columns(side: Side) -> String {
   )
 }
 
+/// A stored word that failed to read, as the error a row read ends with.
+fn read_word<T>(read: Result<T, String>) -> rusqlite::Result<T> {
+  read.map_err(|why| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, why.into()))
+}
+
 fn summary_row(row: &Row) -> rusqlite::Result<ReportSummary> {
   let company_id: Option<String> = row.get("company_id")?;
   let company_name: Option<String> = row.get("company_name")?;
   Ok(ReportSummary {
     id: row.get("id")?,
-    kind: Kind::of(&row.get::<_, String>("kind")?),
+    kind: read_word(Kind::of(&row.get::<_, String>("kind")?))?,
     title: row.get("title")?,
-    state: State::of(&row.get::<_, String>("state")?),
+    state: read_word(State::of(&row.get::<_, String>("state")?))?,
     sender: Person {
       user: row.get("sender_user")?,
       name: row.get("sender_name")?,
@@ -299,8 +304,8 @@ pub fn head(connection: &Connection, id: &str) -> Answer<Option<Head>> {
             id: row.get(0)?,
             sender: row.get(1)?,
             title: row.get(2)?,
-            kind: Kind::of(&row.get::<_, String>(3)?),
-            state: State::of(&row.get::<_, String>(4)?),
+            kind: read_word(Kind::of(&row.get::<_, String>(3)?))?,
+            state: read_word(State::of(&row.get::<_, String>(4)?))?,
           })
         },
       )
@@ -380,7 +385,7 @@ fn states(connection: &Connection, report: &str) -> Answer<Vec<StateEntry>> {
   let mut statement = connection.prepare("SELECT * FROM states WHERE report_id = ?1 ORDER BY id")?;
   let rows = statement.query_map(params![report], |row| {
     Ok(StateEntry {
-      state: State::of(&row.get::<_, String>("state")?),
+      state: read_word(State::of(&row.get::<_, String>("state")?))?,
       by: Writer {
         user: row.get("by_user")?,
         name: row.get("by_name")?,

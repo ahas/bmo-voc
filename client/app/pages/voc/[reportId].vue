@@ -172,7 +172,7 @@ async function read(): Promise<void> {
 
     report.value = answer;
     failure.value = null;
-    void voc.api.seen(id).catch(() => undefined);
+    await voc.api.seen(id);
   } catch (error) {
     if (id === reportId.value) failure.value = voc.readWords(error);
   }

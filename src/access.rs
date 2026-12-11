@@ -79,7 +79,13 @@ pub async fn own_every_report(app: Arc<App>) {
       return;
     }
   };
-  let http = peers::http(&reach.address);
+  let http = match peers::http(&reach.address) {
+    Ok(http) => http,
+    Err(fault) => {
+      eprintln!("bmo-voc: the reports' owners were not written: {fault}");
+      return;
+    }
+  };
   for (report, sender) in reports {
     if let Err(fault) = peers::write(&http, &reach, &ownership(&sender, &report)).await {
       eprintln!("bmo-voc: the owner of report {report} was not written: {fault}");
@@ -157,7 +163,7 @@ pub async fn reads(app: &App, caller: &Caller, reports: &[String]) -> Answer<Vec
     return Ok(vec![true; reports.len()]);
   };
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address);
+  let http = peers::http(&reach.address).map_err(upstream)?;
   let asked: Vec<Relation> = reports.iter().map(|report| ownership(user, report)).collect();
   peers::hold(&http, &reach, &asked).await.map_err(upstream)
 }
@@ -165,7 +171,7 @@ pub async fn reads(app: &App, caller: &Caller, reports: &[String]) -> Answer<Vec
 /// The makers: the users holding the maker's relation on the platform. An unanswered read refuses the request.
 pub async fn makers(app: &App) -> Answer<Vec<String>> {
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address);
+  let http = peers::http(&reach.address).map_err(upstream)?;
   peers::holders(&http, &reach, MAKER, PLATFORM).await.map_err(upstream)
 }
 
@@ -250,7 +256,7 @@ pub async fn caller(app: &App, headers: &HeaderMap) -> Answer<Caller> {
     )));
   }
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address);
+  let http = peers::http(&reach.address).map_err(upstream)?;
   let platform = Relation {
     subject: user_subject(key),
     relation: MAKER,

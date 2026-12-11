@@ -33,7 +33,7 @@ const REASON: &str = "Nothing else tells the platform's administrators a report 
 /// The receiver as the unit reaches it: the `[receiver]` settings where they name its address and token, else
 /// `RECEIVER_ADDRESS` and `RECEIVER_TOKEN` from the data root's `env/receiver.env`.
 pub fn receiver(settings: &Settings) -> Result<Reach, String> {
-  let file = settings.data_root().join(ENV_FILE);
+  let file = settings.data_root()?.join(ENV_FILE);
   let named = |setting: &str, variable: &str| {
     Some(setting.trim())
       .filter(|value| !value.is_empty())
@@ -143,7 +143,7 @@ async fn private_room(reach: &Reach, http: &reqwest::Client, account: &str) -> R
 /// the receiver does not take it in, is told nowhere and the log says so.
 async fn queued(app: &App, sent: &Sent, makers: Vec<String>) -> Result<(), String> {
   let reach = receiver(&app.settings)?;
-  let http = http(&reach.address);
+  let http = http(&reach.address).map_err(|fault| fault.to_string())?;
   let kind = format!("{CODE}:{}", sent.id);
   let mut rooms: Vec<i64> = Vec::new();
   for maker in makers {

@@ -2,8 +2,14 @@
 // credential and a fixed reader, the headers the console would set on every call. Nothing of a deployment's tokens
 // stands here; the values come from the environment the host runs with.
 
-const ADDRESS = process.env.BMO_DEV_VOC_ADDRESS ?? "http://127.0.0.1:13134";
-const TOKEN = process.env.BMO_DEV_VOC_TOKEN ?? "";
+const named = (name: string): string => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set: the dev relay needs the voc service's ${name.endsWith("_ADDRESS") ? "address" : "token"}`);
+  return value;
+};
+
+const ADDRESS = named("BMO_DEV_VOC_ADDRESS");
+const TOKEN = named("BMO_DEV_VOC_TOKEN");
 
 // What of the service's answer rides back to the browser: its type, and how an attachment is to be shown or saved.
 const PASSED = ["content-type", "content-disposition", "x-content-type-options"];

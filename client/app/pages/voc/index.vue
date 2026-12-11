@@ -129,7 +129,7 @@
         </div>
       </template>
 
-      <SendDialog v-if="sender" v-model:open="sending" @sent="sent" />
+      <SendDialog v-if="sender && limits !== null" v-model:open="sending" :limits="limits" @sent="sent" />
     </template>
   </VocFrame>
 </template>
@@ -178,6 +178,8 @@ const locale = useAppConfig().bmoUi?.locale;
 
 const side = computed(() => voc.me.value?.side ?? null);
 const sender = computed(() => side.value === "sender");
+// What one report may carry, as the service answered the reader; none until the reader is read.
+const limits = computed(() => voc.me.value?.limits ?? null);
 // The maker reads the inbox; a reader of everything reads it too, and writes nothing.
 const maker = computed(() => side.value === "maker" || side.value === "reader");
 

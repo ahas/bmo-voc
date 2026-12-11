@@ -49,18 +49,30 @@ pub fn address(listen: &str) -> String {
   }
 }
 
-fn toml_file(path: &Path) -> toml::Table {
-  std::fs::read_to_string(path)
-    .ok()
-    .and_then(|text| text.parse().ok())
-    .unwrap_or_default()
+/// The table a TOML file holds; empty where the file does not stand, a failure naming the file where it stands and
+/// cannot be read or parsed.
+fn toml_file(path: &Path) -> Result<toml::Table, CallFault> {
+  let text = match std::fs::read_to_string(path) {
+    Ok(text) => text,
+    Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(toml::Table::new()),
+    Err(why) => return Err(CallFault::Broken(format!("{} could not be read: {why}", path.display()))),
+  };
+  text
+    .parse()
+    .map_err(|why| CallFault::Broken(format!("{} is not TOML: {why}", path.display())))
 }
 
 /// The account service: the settings' where they name its address, else `[server] listen` and `token` of the
 /// data root's `env/web.toml`, the settings' token standing over the file's where it names one.
 pub fn accounts(settings: &Settings) -> Result<Reach, CallFault> {
   let named = &settings.accounts;
-  let file = toml_file(&settings.data_root().join("env/web.toml"));
+  let given = |value: &str| (!value.is_empty()).then(|| value.to_owned());
+  let path = settings.data_root().map_err(CallFault::Broken)?.join("env/web.toml");
+  let file = if given(&named.address).is_some() && given(&named.token).is_some() {
+    toml::Table::new()
+  } else {
+    toml_file(&path)?
+  };
   let server = file.get("server").and_then(|server| server.as_table());
   let text = |key: &str| {
     server
@@ -68,14 +80,16 @@ pub fn accounts(settings: &Settings) -> Result<Reach, CallFault> {
       .and_then(|value| value.as_str())
       .map(str::to_owned)
   };
-  let given = |value: &str| (!value.is_empty()).then(|| value.to_owned());
   let address = given(&named.address)
     .map(|named| self::address(&named))
     .or_else(|| text("listen").map(|listen| self::address(&listen)));
   let token = given(&named.token).or_else(|| text("token"));
   match (address, token) {
     (Some(address), Some(token)) => Ok(Reach { address, token }),
-    _ => Err(CallFault::Broken("the account service's address or token is set nowhere".to_owned())),
+    _ => Err(CallFault::Broken(format!(
+      "the account service's address or token is set nowhere: set [accounts] address and token, or [server] listen and token in {}",
+      path.display()
+    ))),
   }
 }
 
@@ -83,10 +97,10 @@ pub fn accounts(settings: &Settings) -> Result<Reach, CallFault> {
 /// the base's transport gives that peer's address: the peer's socket where one answers beside its
 /// port on this machine, the address itself everywhere else. Built where the peer is found afresh,
 /// so a peer standing again under a new socket is reached by it on the next call.
-pub fn http(peer_url: &str) -> reqwest::Client {
+pub fn http(peer_url: &str) -> Result<reqwest::Client, CallFault> {
   bmo_app_transport::apply(reqwest::Client::builder().no_proxy(), peer_url)
     .build()
-    .unwrap_or_default()
+    .map_err(|why| CallFault::Broken(format!("the client for {peer_url} could not be built: {why}")))
 }
 
 fn misshapen() -> CallFault {

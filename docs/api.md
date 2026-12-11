@@ -187,13 +187,13 @@ Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `una
 The settings are read at start in layers, each overriding the one before: the defaults built into the binary (the
 repository's `settings.toml`); then `settings.toml` and `settings.local.toml` in the settings folder, the one
 `BMO_VOC_SETTINGS` names, else the folder above the one holding the binary (a deployment's root, where
-`settings.local.toml` links to the data root's `env/voc.toml`); then `BMO_VOC_<TABLE>__<KEY>` in the environment.
+`settings.local.toml` links to the data root's `env/voc.toml`); then `BMO_VOC_<TABLE>__<KEY>` in the environment. Where the folder can be named by neither, the service does not start. The console bundle's dev host relays to the service `BMO_DEV_VOC_ADDRESS` names under the token `BMO_DEV_VOC_TOKEN` holds, and does not run without them.
 
 | Table | Key | What it is |
 |---|---|---|
 | `server` | `listen` | where the service answers, `host:port` |
 | `server` | `token` | the service token; an empty one lets no reader of everything in |
-| `server` | `data_root` | the data root whose `env/` the account service's and the receiver's addresses and tokens are read from |
+| `server` | `data_root` | the data root whose `env/` the account service's and the receiver's addresses and tokens are read from; empty, `$HOME/.local/share/bmo/data`, and with no `HOME` the service refuses to read a peer's file |
 | `console` | `token` | the console credential; empty, no console face stands |
 | `console` | `folder` | the console bundle's built folder; one that cannot be served leaves no console face |
 | `console` | `address` | the console's public address, its scheme, public name and base path, which the owner's notice writes a report's link under (bmo-web `docs/boundary.md`, `NUXT_PUBLIC_CONSOLE_ADDRESS`); empty, the notice names the screen's path alone |

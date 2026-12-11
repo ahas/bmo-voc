@@ -36,6 +36,7 @@ async fn answered_by(base: &str) -> String {
 
 async fn peer_answered_by(base: &str) -> String {
   let answered: Health = http(base)
+    .unwrap()
     .get(format!("{base}/health"))
     .send()
     .await
@@ -82,4 +83,55 @@ async fn a_call_to_the_service_with_no_socket_beside_its_port_is_answered_on_its
   assert_eq!(said, "address", "with no socket the address carries the call");
   assert_eq!(said_by_peer, "address", "a peer client of the address keeps it too");
   over_address.abort();
+}
+
+fn settings_over(root: &std::path::Path) -> bmo_voc::settings::Settings {
+  let environment =
+    std::collections::HashMap::from([("BMO_VOC_SERVER__DATA_ROOT".to_owned(), root.display().to_string())]);
+
+  bmo_voc::settings::Settings::read(root, Some(environment)).unwrap()
+}
+
+#[test]
+fn the_account_service_is_found_in_the_data_roots_file_and_never_from_one_that_cannot_be_read() {
+  let root = crate::support::scratch();
+  std::fs::create_dir_all(root.join("env")).unwrap();
+  let file = root.join("env/web.toml");
+  let settings = settings_over(&root);
+
+  let absent = bmo_voc::peers::accounts(&settings).unwrap_err().to_string();
+  assert!(absent.contains("set nowhere") && absent.contains("web.toml"), "{absent}");
+
+  std::fs::write(&file, "[server]\nlisten = \"127.0.0.1:13127\"\ntoken = \"t\"\n").unwrap();
+  let reach = bmo_voc::peers::accounts(&settings).unwrap();
+  assert_eq!((reach.address.as_str(), reach.token.as_str()), ("http://127.0.0.1:13127", "t"));
+
+  std::fs::write(&file, "[server\nlisten =").unwrap();
+  let torn = bmo_voc::peers::accounts(&settings).unwrap_err().to_string();
+  assert!(torn.contains("web.toml") && torn.contains("not TOML"), "{torn}");
+
+  std::fs::remove_file(&file).unwrap();
+  std::fs::create_dir(&file).unwrap();
+  let unreadable = bmo_voc::peers::accounts(&settings).unwrap_err().to_string();
+  assert!(
+    unreadable.contains("web.toml") && unreadable.contains("could not be read"),
+    "{unreadable}"
+  );
+}
+
+#[test]
+fn the_data_root_is_the_settings_else_the_home_and_otherwise_none() {
+  use std::path::Path;
+
+  use bmo_voc::settings::data_root_of;
+
+  assert_eq!(data_root_of(Path::new("/srv/bmo"), None).unwrap(), Path::new("/srv/bmo"));
+  assert_eq!(
+    data_root_of(Path::new(""), Some("/srv/tester".into())).unwrap(),
+    Path::new("/srv/tester/.local/share/bmo/data")
+  );
+  for home in [None, Some("".into())] {
+    let refused = data_root_of(Path::new(""), home).unwrap_err();
+    assert!(refused.contains("data_root") && refused.contains("HOME"), "{refused}");
+  }
 }

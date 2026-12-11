@@ -87,9 +87,10 @@ impl Kind {
     word_of(text)
   }
 
-  /// The kind a stored word names, a bug where it names none.
-  pub fn of(stored: &str) -> Self {
-    Self::read(stored).unwrap_or(Self::Bug)
+  /// The kind a stored word names; a word naming none fails, naming the column and the word.
+  pub fn of(stored: &str) -> Result<Self, String> {
+    Self::read(stored)
+      .ok_or_else(|| format!("the stored reports.kind holds `{stored}`, which is not a kind"))
   }
 }
 
@@ -117,9 +118,9 @@ impl State {
     word_of(text)
   }
 
-  /// The state a stored word names, received where it names none.
-  pub fn of(stored: &str) -> Self {
-    Self::read(stored).unwrap_or(Self::Received)
+  /// The state a stored word names; a word naming none fails, naming the column and the word.
+  pub fn of(stored: &str) -> Result<Self, String> {
+    Self::read(stored).ok_or_else(|| format!("the stored state holds `{stored}`, which is not a state"))
   }
 }
 

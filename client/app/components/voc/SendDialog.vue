@@ -56,7 +56,7 @@ import { Refusal } from "../../domain/api";
 import { sizeText } from "../../domain/reports";
 import { BODY_MAX, KINDS, TITLE_MAX } from "../../../shared/types";
 
-import type { Context, Kind, Report } from "../../../shared/types";
+import type { Context, Kind, Limits, Report } from "../../../shared/types";
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -64,9 +64,11 @@ const emit = defineEmits<{ sent: [report: Report] }>();
 
 const { t } = useI18n();
 const voc = useVoc();
-// What one report may carry, as the service answered the reader; a form opens only once the reader is read.
-const maxFiles = computed(() => voc.me.value?.limits.maxFiles ?? 0);
-const maxBytes = computed(() => voc.me.value?.limits.maxBytes ?? 0);
+const props = defineProps<{ limits: Limits }>();
+
+// What one report may carry, as the service answered the reader.
+const maxFiles = computed(() => props.limits.maxFiles);
+const maxBytes = computed(() => props.limits.maxBytes);
 const locale = useAppConfig().bmoUi?.locale;
 
 // The codes the service refuses a file with, said beside the files rather than on the pill.

@@ -82,7 +82,7 @@ pub struct Peer {
 impl Settings {
   /// The settings of this process: its settings folder, then its environment.
   pub fn load() -> Result<Self, String> {
-    Self::read(&folder(), None)
+    Self::read(&folder()?, None)
   }
 
   /// The settings read from `dir`, then from `environment` where it is given and from the process's own
@@ -105,13 +105,8 @@ impl Settings {
   }
 
   /// The data root: the settings', else the deployment's conventional one under the home.
-  pub fn data_root(&self) -> PathBuf {
-    if !self.server.data_root.as_os_str().is_empty() {
-      return self.server.data_root.clone();
-    }
-    std::env::var_os("HOME")
-      .map(|home| PathBuf::from(home).join(".local/share/bmo/data"))
-      .unwrap_or_else(|| PathBuf::from("data"))
+  pub fn data_root(&self) -> Result<PathBuf, String> {
+    data_root_of(&self.server.data_root, std::env::var_os("HOME"))
   }
 
   /// The service's own base address, as a caller on this machine reaches it.
@@ -126,9 +121,22 @@ impl Settings {
   }
 }
 
+/// The data root `configured` names, else the conventional one under `home`; none of them fails.
+pub fn data_root_of(configured: &Path, home: Option<std::ffi::OsString>) -> Result<PathBuf, String> {
+  if !configured.as_os_str().is_empty() {
+    return Ok(configured.to_path_buf());
+  }
+  home
+    .filter(|home| !home.is_empty())
+    .map(|home| PathBuf::from(home).join(".local/share/bmo/data"))
+    .ok_or_else(|| {
+      "the data root is set nowhere: set [server] data_root, or HOME for the conventional one".to_owned()
+    })
+}
+
 /// The settings folder: the one the environment names, else the folder above the one holding the binary, a
 /// deployment's root.
-fn folder() -> PathBuf {
+fn folder() -> Result<PathBuf, String> {
   std::env::var_os(SETTINGS_FOLDER)
     .filter(|named| !named.is_empty())
     .map(PathBuf::from)
@@ -137,5 +145,5 @@ fn folder() -> PathBuf {
 
       Some(binary.parent()?.parent()?.to_path_buf())
     })
-    .unwrap_or_else(|| PathBuf::from("."))
+    .ok_or_else(|| format!("the settings folder is set nowhere: set {SETTINGS_FOLDER}"))
 }
