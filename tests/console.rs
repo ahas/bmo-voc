@@ -147,6 +147,7 @@ async fn the_console_s_own_read_of_the_events_takes_every_one_and_a_person_s_rea
   let folder = scratch();
   build(&folder, Some(&installed_layer()));
   let service = Service::start(&stand().await, folder).await;
+  service.stand.stream_owned().await;
   let id = service.sent(SENDER, "bug", "Rung").await;
   service
     .sender(
@@ -167,10 +168,10 @@ async fn the_console_s_own_read_of_the_events_takes_every_one_and_a_person_s_rea
     (status, kinds)
   };
 
-  let (status, read) = kinds(&[("Owner-Role", "administrator")]).await;
+  let (status, read) = kinds(&[]).await;
   assert_eq!(
     status, 200,
-    "the console's own read, carrying no Owner-Key, passes the face and the service"
+    "the console's own read, carrying no Owner-Key and no role, passes the face and the service"
   );
   assert_eq!(read.iter().filter(|kind| kind.as_str() == "inbox.received").count(), 2);
   assert_eq!(read.iter().filter(|kind| kind.as_str() == "inbox.followed").count(), 2);
@@ -180,6 +181,26 @@ async fn the_console_s_own_read_of_the_events_takes_every_one_and_a_person_s_rea
     "a person who holds no maker's relation reads no event told to a maker, whatever role is claimed"
   );
   assert_eq!(kinds(&[("Owner-Key", "")]).await.0, 403, "a blank key names nobody");
+  assert!(
+    service.stand.relation_calls().iter().any(|call| call.route == "check"
+      && call.body
+        == json!({ "subject": "system:root", "relation": "viewer", "object": "voc/stream:events" })),
+    "the platform's read is judged on its viewer relation on the stream"
+  );
+  assert_eq!(
+    kinds(&[("Owner-Role", "administrator")]).await.1,
+    read,
+    "a role claimed on the read changes nothing"
+  );
+  service.stand.disown_stream();
+  assert_eq!(
+    kinds(&[("Owner-Role", "administrator")]).await,
+    (403, Vec::new()),
+    "no role lets the read through where the platform holds no relation on the stream"
+  );
+  service.stand.fail_relations(true);
+  assert_eq!(kinds(&[]).await.0, 502, "an unanswered check refuses the read");
+  service.stand.fail_relations(false);
   let (status, refusal) = service
     .ask(Method::GET, "/me", Some(CONSOLE), &[("Owner-Role", "administrator")], None)
     .await;

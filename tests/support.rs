@@ -101,6 +101,11 @@ pub fn owner_tuple(user: &str, report: &str) -> Tuple {
   (format!("user:{user}"), "owner".to_owned(), format!("voc/report:{report}"))
 }
 
+/// The owner relation the service writes on its event stream as it starts.
+pub fn stream_tuple() -> Tuple {
+  ("system:root".to_owned(), "owner".to_owned(), "voc/stream:events".to_owned())
+}
+
 impl Stand {
   /// Every call taken so far.
   pub fn calls(&self) -> Vec<Call> {
@@ -117,9 +122,25 @@ impl Stand {
     self.relations_failing.store(failing, Ordering::Relaxed);
   }
 
-  /// The relations the store holds.
+  /// The relations the store holds besides the event stream's owner, which the service writes as it starts.
   pub fn relations(&self) -> BTreeSet<Tuple> {
-    self.relations.lock().unwrap().clone()
+    let mut held = self.relations.lock().unwrap().clone();
+    held.remove(&stream_tuple());
+    held
+  }
+
+  /// Waits until the service has written the event stream's owner.
+  pub async fn stream_owned(&self) {
+    let mut taken = self.related.subscribe();
+    taken
+      .wait_for(|_| self.relations.lock().unwrap().contains(&stream_tuple()))
+      .await
+      .unwrap();
+  }
+
+  /// The event stream's owner taken away, as another unit might.
+  pub fn disown_stream(&self) {
+    self.relations.lock().unwrap().remove(&stream_tuple());
   }
 
   /// The relation calls taken so far.
@@ -289,11 +310,9 @@ fn held(stand: &Stand, (subject, relation, object): &Tuple) -> bool {
         .strip_prefix("user:")
         .is_some_and(|user| stand.administrators.lock().unwrap().contains(user));
   }
-  stand
-    .relations
-    .lock()
-    .unwrap()
-    .contains(&(subject.clone(), relation.clone(), object.clone()))
+  let tuples = stand.relations.lock().unwrap();
+  let stands = |relation: &str| tuples.contains(&(subject.clone(), relation.to_owned(), object.clone()));
+  stands(relation) || (relation == "viewer" && stands("owner"))
 }
 
 async fn check(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
@@ -340,6 +359,7 @@ async fn write_relation(State(stand): Shared, headers: HeaderMap, Json(body): Js
     return refused;
   }
   stand.relations.lock().unwrap().insert(tuple(&body));
+  stand.related.send_modify(|_| {});
   StatusCode::NO_CONTENT.into_response()
 }
 

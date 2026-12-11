@@ -6,6 +6,7 @@
 use axum::http::{HeaderMap, header};
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::app::App;
 use crate::error::ApiError;
@@ -23,6 +24,14 @@ pub const PLATFORM: &str = "platform:root";
 pub const MAKER: &str = "admin";
 /// The relation a report's sender holds on it.
 pub const OWNER: &str = "owner";
+/// The platform's own subject, which the console's read of the events stands as.
+pub const ROOT: &str = "system:root";
+/// The relation the platform's read of the events needs on [`STREAM`].
+pub const VIEWER: &str = "viewer";
+/// The event stream as a relation's object.
+pub const STREAM: &str = "voc/stream:events";
+/// How long the stream's owner waits to be written again after the account service did not take it.
+const REWRITE: Duration = Duration::from_secs(5);
 
 /// The account service's failure as the request that needed it is answered.
 pub fn upstream(fault: CallFault) -> ApiError {
@@ -79,6 +88,42 @@ pub async fn own_every_report(app: Arc<App>) {
     if let Err(why) = app.store.transact(|transaction| store::owner_written(transaction, &report)) {
       eprintln!("bmo-voc: the owner of report {report} was written and not marked: {}", why.error);
     }
+  }
+}
+
+/// The relation that makes the platform the owner of the event stream, which holds its viewer.
+pub fn stream_ownership() -> Relation {
+  Relation {
+    subject: ROOT.to_owned(),
+    relation: OWNER,
+    object: STREAM.to_owned(),
+  }
+}
+
+/// The relation the console's own read of the events needs: the platform a viewer of the stream.
+fn stream_reading() -> Relation {
+  Relation {
+    subject: ROOT.to_owned(),
+    relation: VIEWER,
+    object: STREAM.to_owned(),
+  }
+}
+
+/// The stream's owner relation written as the service starts, in the background, tried again until the account
+/// service takes it; one that stands already changes nothing. Only a missing setting of the account service ends
+/// it unwritten, said on the log.
+pub async fn own_the_stream(app: Arc<App>) {
+  let reach = match peers::accounts(&app.settings) {
+    Ok(reach) => reach,
+    Err(fault) => {
+      eprintln!("bmo-voc: the event stream's owner was not written: {fault}");
+      return;
+    }
+  };
+  let http = peers::http(&reach.address);
+  while let Err(fault) = peers::write(&http, &reach, &stream_ownership()).await {
+    eprintln!("bmo-voc: the event stream's owner was not written, to be tried again: {fault}");
+    tokio::time::sleep(REWRITE).await;
   }
 }
 
@@ -158,10 +203,16 @@ pub fn credential(app: &App, headers: &HeaderMap) -> Answer<bool> {
 }
 
 /// Who reads the event stream: as `caller`, but the console's credential carrying no `Owner-Key` header at all is
-/// the console service's own read, which reads every event to ring each by the field it names and writes nothing;
-/// a person's read still carries their key and is judged on the relations.
+/// the console service's own read, which reads every event to ring each by the field it names and writes nothing,
+/// and is let only where the account service holds the platform a viewer of the stream, the relation this service
+/// writes as it starts; a person's read still carries their key and is judged on the relations.
 pub async fn event_reader(app: &App, headers: &HeaderMap) -> Answer<Caller> {
   if !credential(app, headers)? && !headers.contains_key("owner-key") {
+    let reach = peers::accounts(&app.settings).map_err(upstream)?;
+    let http = peers::http(&reach.address);
+    if !peers::holds(&http, &reach, &stream_reading()).await.map_err(upstream)? {
+      return Err(ApiError::forbidden("The platform holds no read of this service's events."));
+    }
     return Ok(Caller {
       user: None,
       side: Side::Reader,

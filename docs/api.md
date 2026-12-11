@@ -18,7 +18,7 @@ The service listens on the loopback at the address its settings name (`[server] 
 |---|---|---|
 | the console | the console credential (`[console] token`) and `Owner-Key` | the signed-in person: the maker where the account service's relations hold `admin` on `platform:root` for the user, a sender otherwise |
 | a reader of everything | the service token (`[server] token`) alone | nobody: it reads every report and writes nothing |
-| the console's own read of the events | the console credential with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else |
+| the console's own read of the events | the console credential with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else, where the account service holds `system:root` a `viewer` of `voc/stream:events`; 403 `forbidden` where it does not |
 
 - **Refusals of the caller:** no credential or a wrong one is 401 `unauthorized`; a console call with no
   `Owner-Key`, a blank one or one longer than 200 characters is 403 `forbidden`; a write by a reader of everything,
@@ -133,6 +133,8 @@ probe」).
 | whether a console caller is the maker, on every console call | account service `POST /relations/check`: `user:<Owner-Key>` `admin` `platform:root` |
 | whether a sender owns the reports a call reads, the events of the stream among them | account service `POST /relations/checks`: `user:<Owner-Key>` `owner` `voc/report:<reportId>` for each |
 | the sender made the owner of a report sent, before it is written | account service `PUT /relations`: `user:<sender>` `owner` `voc/report:<reportId>`; `DELETE /relations` takes it away where the report then fails to stand |
+| the platform's read of the events, on each such read | account service `POST /relations/check`: `system:root` `viewer` `voc/stream:events` |
+| the platform made the owner of the event stream, as the service starts and again until the account service takes it | account service `PUT /relations`: `system:root` `owner` `voc/stream:events` |
 | the owner of each report kept before its relation was written, as the service starts | account service `PUT /relations` once for each such report, marked written once it stands |
 | a report received, told to the makers | account service `POST /relations/subjects`: `admin` on `platform:root`, its users; for each, receiver `GET /accounts/{account}/private-room`: `room`; then receiver `POST /instructions` in each room once |
 - **The makers' notice** (`docs/design.md`, 「Notices」) is queued after the report is written, apart from the
