@@ -50,6 +50,8 @@ export interface StandIn {
   asked: Asked[];
   /** Whether the reports' list answers a failure, as a service that broke would. */
   failing: boolean;
+  /** Whether marking a report read is refused, as a service that broke would. */
+  failingSeen: boolean;
   /** Whether the next page asked past the first is refused, once, with a status the fetcher does not retry. */
   failNextPage: boolean;
   /** Puts the seeded reports back, the side a sender's and nothing failing. */
@@ -111,6 +113,7 @@ export function standIn(): StandIn {
     service.side = "sender";
     service.failing = false;
     service.failNextPage = false;
+    service.failingSeen = false;
     reports.clear();
     clock = START;
     made = 0;
@@ -134,7 +137,7 @@ export function standIn(): StandIn {
     for (let at = 1; at <= count; at++) store("bug", `Seeded report ${at}`, OTHER_SENDER, SECOND_COMPANY, [], CONTEXT);
   }
 
-  const service: StandIn = { address: "", side: "sender", asked: [], failing: false, failNextPage: false, reset, seed, stop: () => undefined };
+  const service: StandIn = { address: "", side: "sender", asked: [], failing: false, failingSeen: false, failNextPage: false, reset, seed, stop: () => undefined };
 
   /** Whether the reader's side has not read what the other side did since it last opened the report. */
   function unread(stored: Stored, side: Side): boolean {
@@ -274,6 +277,8 @@ export function standIn(): StandIn {
     }
 
     if (rest === "/seen" && method === "PUT") {
+      if (service.failingSeen) return refused(500, "failed");
+
       if (service.side === "maker" || service.side === "sender") stored.seen[service.side] = tick();
 
       return new Response(null, { status: 204 });

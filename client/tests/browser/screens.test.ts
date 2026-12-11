@@ -323,6 +323,23 @@ describe.skipIf(!ready)("a long inbox and a failed read", () => {
     await page.waitForFunction(() => document.querySelectorAll("[data-report-row]").length === 58);
   }, TEST_MS);
 
+  test("a report whose read mark is refused says why in one band, and its refresh reads it again", async () => {
+    host!.service.reset();
+    host!.service.side = "maker";
+    host!.service.failingSeen = true;
+
+    const page = await opened(WIDTHS[0].viewport, "/voc");
+
+    await reportLink(page, TITLES.answered).first().click();
+
+    const band = page.getByRole("alert").filter({ hasText: say("voc.code.failed") });
+
+    await band.waitFor();
+    host!.service.failingSeen = false;
+    await band.getByRole("button", { name: say("voc.action.refresh") }).click();
+    await band.waitFor({ state: "detached" });
+  }, TEST_MS);
+
   test("a list that could not be read says why in one band, and its refresh reads it again", async () => {
     host!.service.reset();
     host!.service.failing = true;
