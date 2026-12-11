@@ -135,3 +135,20 @@ fn the_data_root_is_the_settings_else_the_home_and_otherwise_none() {
     assert!(refused.contains("data_root") && refused.contains("HOME"), "{refused}");
   }
 }
+
+#[test]
+fn a_receiver_env_file_that_stands_and_cannot_be_read_is_a_fault_naming_it() {
+  let root = crate::support::scratch();
+  std::fs::create_dir_all(root.join("env")).unwrap();
+  let settings = settings_over(&root);
+
+  let absent = bmo_voc::notices::receiver(&settings).unwrap_err();
+  assert!(absent.contains("RECEIVER_ADDRESS") && absent.contains("receiver.env"), "{absent}");
+
+  std::fs::create_dir(root.join("env/receiver.env")).unwrap();
+  let unreadable = bmo_voc::notices::receiver(&settings).unwrap_err();
+  assert!(
+    unreadable.contains("receiver.env") && unreadable.contains("could not be read"),
+    "{unreadable}"
+  );
+}

@@ -34,14 +34,14 @@ const REASON: &str = "Nothing else tells the platform's administrators a report 
 /// `RECEIVER_ADDRESS` and `RECEIVER_TOKEN` from the data root's `env/receiver.env`.
 pub fn receiver(settings: &Settings) -> Result<Reach, String> {
   let file = settings.data_root()?.join(ENV_FILE);
-  let named = |setting: &str, variable: &str| {
-    Some(setting.trim())
-      .filter(|value| !value.is_empty())
-      .map(str::to_owned)
-      .or_else(|| assigned(&file, variable))
-      .ok_or_else(|| {
-        format!("the receiver's {variable} is set neither in the settings nor in {}", file.display())
-      })
+  let named = |setting: &str, variable: &str| -> Result<String, String> {
+    let set = setting.trim();
+    if !set.is_empty() {
+      return Ok(set.to_owned());
+    }
+    assigned(&file, variable)?.ok_or_else(|| {
+      format!("the receiver's {variable} is set neither in the settings nor in {}", file.display())
+    })
   };
   Ok(Reach {
     address: address(&named(&settings.receiver.address, ADDRESS_VARIABLE)?),
@@ -50,15 +50,22 @@ pub fn receiver(settings: &Settings) -> Result<Reach, String> {
 }
 
 /// The value `variable` is assigned in the env file at `path`: the text after the first `=` of the line whose key
-/// before it is the variable, as written; none where the file or the line does not stand or the value is blank.
-fn assigned(path: &Path, variable: &str) -> Option<String> {
-  let text = std::fs::read_to_string(path).ok()?;
-  text
-    .lines()
-    .filter_map(|line| line.split_once('='))
-    .find(|(key, _)| key.trim() == variable)
-    .map(|(_, value)| value.trim().to_owned())
-    .filter(|value| !value.is_empty())
+/// before it is the variable, as written; none where the file does not stand or the line does not or its value is
+/// blank; an error naming the file where it stands and cannot be read.
+fn assigned(path: &Path, variable: &str) -> Result<Option<String>, String> {
+  let text = match std::fs::read_to_string(path) {
+    Ok(text) => text,
+    Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+    Err(why) => return Err(format!("{} could not be read: {why}", path.display())),
+  };
+  Ok(
+    text
+      .lines()
+      .filter_map(|line| line.split_once('='))
+      .find(|(key, _)| key.trim() == variable)
+      .map(|(_, value)| value.trim().to_owned())
+      .filter(|value| !value.is_empty()),
+  )
 }
 
 /// The body's first line that is not blank, cut to the most the fact carries.
