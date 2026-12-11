@@ -116,8 +116,9 @@ fn stream_reading() -> Relation {
 }
 
 /// The stream's owner relation written as the service starts, in the background, tried again until the account
-/// service takes it; one that stands already changes nothing. Only a missing setting of the account service ends
-/// it unwritten, said on the log.
+/// service takes it; one that stands already changes nothing. Only a missing setting of the account service, or a
+/// client for its address that cannot be built, ends it
+/// unwritten, said on the log.
 pub async fn own_the_stream(app: Arc<App>) {
   let reach = match peers::accounts(&app.settings) {
     Ok(reach) => reach,
@@ -126,7 +127,13 @@ pub async fn own_the_stream(app: Arc<App>) {
       return;
     }
   };
-  let http = peers::http(&reach.address);
+  let http = match peers::http(&reach.address) {
+    Ok(http) => http,
+    Err(fault) => {
+      eprintln!("bmo-voc: the event stream's owner was not written: {fault}");
+      return;
+    }
+  };
   while let Err(fault) = peers::write(&http, &reach, &stream_ownership()).await {
     eprintln!("bmo-voc: the event stream's owner was not written, to be tried again: {fault}");
     tokio::time::sleep(REWRITE).await;
@@ -218,7 +225,7 @@ pub async fn event_reader(app: &App, headers: &HeaderMap) -> Answer<Caller> {
   if !credential(app, headers)? && !headers.contains_key("owner-key") {
     let refused = || ApiError::forbidden("The platform holds no read of this service's events.");
     let reach = peers::accounts(&app.settings).map_err(|_| refused())?;
-    let http = peers::http(&reach.address);
+    let http = peers::http(&reach.address).map_err(|_| refused())?;
     if !peers::holds(&http, &reach, &stream_reading()).await.unwrap_or(false) {
       return Err(refused());
     }
