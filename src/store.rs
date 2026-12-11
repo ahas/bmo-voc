@@ -264,6 +264,13 @@ pub fn unowned(connection: &Connection) -> Answer<Vec<(String, String)>> {
   )
 }
 
+/// The ids of the reports `sender` sent.
+pub fn sent_by(connection: &Connection, sender: &str) -> Answer<Vec<String>> {
+  let mut statement =
+    connection.prepare("SELECT id FROM reports WHERE sender_user = ?1 ORDER BY sent_at, id")?;
+  Ok(statement.query_map(params![sender], |row| row.get(0))?.collect::<Result<_, _>>()?)
+}
+
 /// A report's owner relation marked written.
 pub fn owner_written(connection: &Transaction, report: &str) -> Answer<()> {
   connection.execute("UPDATE reports SET owner_written = 1 WHERE id = ?1", params![report])?;

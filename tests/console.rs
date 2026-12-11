@@ -11,7 +11,7 @@ use bmo_voc::console::{DECLARATION, reach};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::support::{CONSOLE, MAKER, SENDER, Service, TOKEN, scratch, settings, stand};
+use crate::support::{CONSOLE, MAKER, OTHER_SENDER, SENDER, Service, TOKEN, scratch, settings, stand};
 
 #[tokio::test]
 async fn every_route_is_guarded_and_the_relation_store_names_the_side_whatever_role_the_call_claims() {
@@ -208,6 +208,49 @@ async fn the_console_s_own_read_of_the_events_takes_every_one_and_a_person_s_rea
     (status, refusal["code"].as_str()),
     (403, Some("forbidden")),
     "only the stream is read with no key"
+  );
+  service.stop().await;
+}
+
+#[tokio::test]
+async fn a_keyed_read_of_the_events_needs_the_key_s_own_relation_and_no_role_gives_one() {
+  let folder = scratch();
+  build(&folder, Some(&installed_layer()));
+  let service = Service::start(&stand().await, folder).await;
+  service.stand.stream_owned().await;
+  let id = service.sent(SENDER, "bug", "Rung").await;
+  let kinds = async |user: &str, role: &str| {
+    let (status, page) = service
+      .ask(
+        Method::GET,
+        "/events",
+        Some(CONSOLE),
+        &[("Owner-Key", user), ("Owner-Role", role), ("accept", "application/json")],
+        None,
+      )
+      .await;
+    let kinds: Vec<String> = page["items"]
+      .as_array()
+      .map(|items| items.iter().map(|event| event["kind"].as_str().unwrap().to_owned()).collect())
+      .unwrap_or_default();
+    (status, kinds)
+  };
+
+  assert_eq!(
+    kinds(SENDER, "member").await,
+    (200, vec!["report.received".to_owned()]),
+    "a sender who holds the owner relation on a report reads that report's events"
+  );
+  assert_eq!(
+    kinds(OTHER_SENDER, "administrator").await,
+    (403, Vec::new()),
+    "a person who holds no relation reads nothing, and no claimed role gives one"
+  );
+  service.stand.disown(SENDER, &id);
+  assert_eq!(
+    kinds(SENDER, "administrator").await,
+    (403, Vec::new()),
+    "a sender whose owner relation is taken away holds none"
   );
   service.stop().await;
 }

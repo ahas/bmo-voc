@@ -130,9 +130,9 @@ async fn a_report_and_a_follow_up_are_told_to_the_maker_relation_s_holders_alone
   assert_eq!(data, [&event, &event], "each told to the one account holding the maker's relation");
   let read = async |user| kinds(&service, CONSOLE, &console(user, "administrator")).await;
   assert_eq!(
-    read(MAKER).await,
-    Vec::<String>::new(),
-    "an account holding no maker's relation is told nothing"
+    page(&service, "", CONSOLE, &console(MAKER, "administrator")).await.0,
+    403,
+    "an account holding no maker's relation and no report's is refused the stream"
   );
   assert_eq!(read(SENDER).await, ["report.received", "report.followed"]);
   assert_eq!(
