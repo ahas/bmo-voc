@@ -27,7 +27,12 @@ struct Stand {
 
 async fn answered(State(stand): State<Stand>, request: Request) -> Response {
   let header = |name: &str| {
-    request.headers().get(name).and_then(|value| value.to_str().ok()).unwrap_or_default().to_owned()
+    request
+      .headers()
+      .get(name)
+      .and_then(|value| value.to_str().ok())
+      .unwrap_or_default()
+      .to_owned()
   };
   let sent = (header("authorization").trim_start_matches("Bearer ").to_owned(), header("caller-key"));
   let keyed = !sent.1.is_empty();
@@ -39,7 +44,7 @@ async fn answered(State(stand): State<Stand>, request: Request) -> Response {
 }
 
 #[tokio::test]
-async fn every_call_of_the_account_service_goes_with_the_key_first_and_once_more_without_it_where_refused() {
+async fn an_account_service_call_carries_the_key_first_and_drops_it_where_refused() {
   let heard = Stand::default();
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());

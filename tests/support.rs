@@ -66,7 +66,10 @@ fn designed(subject: &str, relation: &str, object: &str) -> bool {
         && (line.relation == relation
           || (relation == "viewer" && ["editor", "owner"].contains(&line.relation.as_str())))
         && (line.object == object
-          || line.object.strip_suffix(":*").is_some_and(|kind| object.starts_with(&format!("{kind}:"))))
+          || line
+            .object
+            .strip_suffix(":*")
+            .is_some_and(|kind| object.starts_with(&format!("{kind}:"))))
     })
 }
 

@@ -106,10 +106,16 @@ pub fn fact(settings: &Settings, sent: &Sent) -> Value {
 /// The receiver's answer to one request under the unit's key, else behind its token, read as JSON; none for a 404,
 /// why where it was not reached or refused.
 async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Option<Value>, String> {
-  let keyed = reach.key.as_deref().and_then(|key| request.try_clone().map(|request| request.bearer_auth(key)));
-  let response = under_key(&reach.address, keyed, request.bearer_auth(&reach.token)).await.map_err(|why| {
-    format!("the receiver at {} could not be reached: {}", reach.address, why.without_url())
-  })?;
+  let keyed = reach
+    .key
+    .as_deref()
+    .and_then(|key| request.try_clone().map(|request| request.bearer_auth(key)));
+  let response =
+    under_key(&reach.address, keyed, request.bearer_auth(&reach.token))
+      .await
+      .map_err(|why| {
+        format!("the receiver at {} could not be reached: {}", reach.address, why.without_url())
+      })?;
   let status = response.status();
   let text = response
     .text()

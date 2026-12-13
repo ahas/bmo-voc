@@ -28,7 +28,11 @@ async fn the_consoles_key_acts_for_the_person_it_names_on_the_side_the_relations
   for (person, side) in [(PERSON, "sender"), (ADMINISTRATOR, "maker")] {
     let (status, me) =
       asked(&service, "/me", KEY_WEB, &[("Owner-Key", person), ("Owner-Role", "member")]).await;
-    assert_eq!((status, me["user"].as_str(), me["side"].as_str()), (200, Some(person), Some(side)), "{me}");
+    assert_eq!(
+      (status, me["user"].as_str(), me["side"].as_str()),
+      (200, Some(person), Some(side)),
+      "{me}"
+    );
   }
   service.stop().await;
 }
@@ -69,8 +73,7 @@ async fn a_key_with_no_line_is_refused_and_a_key_naming_no_person_reads_no_repor
     assert_eq!(asked(&service, "/reports", KEY_WEB, &[("Owner-Key", owner)]).await.0, 403, "{owner:?}");
   }
   let body = json!({ "state": "done" });
-  let (status, _) =
-    service.ask(Method::PUT, "/reports/r/state", Some(KEY_WEB), &[], Some(body)).await;
+  let (status, _) = service.ask(Method::PUT, "/reports/r/state", Some(KEY_WEB), &[], Some(body)).await;
   assert_eq!(status, 403);
   service.stop().await;
 }
@@ -83,7 +86,11 @@ async fn the_stream_is_read_for_no_person_by_the_key_that_views_it_and_for_a_per
   service.stand.administer(ADMINISTRATOR, true);
 
   let (status, page) = asked(&service, "/events", KEY_WEB, &[]).await;
-  assert_eq!((status, page["items"].as_array().is_some_and(|items| !items.is_empty())), (200, true), "{page}");
+  assert_eq!(
+    (status, page["items"].as_array().is_some_and(|items| !items.is_empty())),
+    (200, true),
+    "{page}"
+  );
   assert_eq!(asked(&service, "/events", KEY_ACTING, &[]).await.0, 403);
   assert_eq!(asked(&service, "/events", KEY_WEB, &[("Owner-Key", ADMINISTRATOR)]).await.0, 200);
   // A person holding no report reads no event, under a key as under the console.

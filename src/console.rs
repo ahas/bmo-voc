@@ -31,7 +31,9 @@ impl Console for KeyedConsole {
   async fn admits(&self, key: &str, _call: &Call<'_>) -> bool {
     // The service's own token is no unit's key and is never asked about.
     key != self.app.settings.server.token
-      && access::key_holds(&self.app, key, "editor", access::CONSOLE, None).await.unwrap_or(false)
+      && access::key_holds(&self.app, key, "editor", access::CONSOLE, None)
+        .await
+        .unwrap_or(false)
   }
 }
 

@@ -92,7 +92,10 @@ async fn the_unit_declares_its_lines_under_its_key_asking_again_while_the_accoun
 
   let calls = declared.lock().unwrap().clone();
   assert_eq!(calls.len(), 3);
-  assert_eq!((calls[2].0.as_str(), calls[2].1.as_str()), (format!("Bearer {PEER_TOKEN}").as_str(), "key-voc"));
+  assert_eq!(
+    (calls[2].0.as_str(), calls[2].1.as_str()),
+    (format!("Bearer {PEER_TOKEN}").as_str(), "key-voc")
+  );
   assert_eq!(calls[2].2["relations"].as_array().map(Vec::len), Some(lines().unwrap().len()));
   let _ = std::fs::remove_dir_all(folder);
 }

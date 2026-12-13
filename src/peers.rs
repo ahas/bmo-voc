@@ -176,7 +176,9 @@ async fn call(
     request = request.json(body);
   }
   let keyed = reach.key.as_deref().and_then(|key| {
-    request.try_clone().map(|request| request.bearer_auth(&reach.token).header(CALLER_KEY, key))
+    request
+      .try_clone()
+      .map(|request| request.bearer_auth(&reach.token).header(CALLER_KEY, key))
   });
   let response = under_key(&reach.address, keyed, request.bearer_auth(&reach.token))
     .await
