@@ -148,6 +148,8 @@ probe」).
 | whether a sender owns the reports a call reads, the events of the stream among them | account service `POST /relations/checks`: `user:<Owner-Key>` `owner` `voc/report:<reportId>` for each |
 | the sender made the owner of a report sent, before it is written | account service `PUT /relations`: `user:<sender>` `owner` `voc/report:<reportId>`; `DELETE /relations` takes it away where the report then fails to stand |
 | the platform's read of the events, on each such read | account service `POST /relations/check`: `system:root` `viewer` `voc/stream:events` |
+| whether a unit's key holds what its call asks | account service `POST /callers/check` |
+| the unit's relations declared, as the service starts | account service `PUT /relations/designed` |
 | the platform made the owner of the event stream, as the service starts and again until the account service takes it | account service `PUT /relations`: `system:root` `owner` `voc/stream:events` |
 | the owner of each report kept before its relation was written, as the service starts | account service `PUT /relations` once for each such report, marked written once it stands |
 | a report received, told to the makers | account service `POST /relations/subjects`: `admin` on `platform:root`, its users; for each, receiver `GET /accounts/{account}/private-room`: `room`; then receiver `POST /instructions` in each room once |
@@ -160,13 +162,17 @@ probe」).
   (`<console address>/voc/<reportId>`, or `/voc/<reportId>` where `[console] address` is empty), `next` and `reason`,
   each an English sentence. The receiver's address and token are `RECEIVER_ADDRESS` and `RECEIVER_TOKEN` read from
   the data root's `env/receiver.env` afresh for every notice, each overridden by the `[receiver]` setting that names
-  it; the token goes into the requests' authorization and nowhere else. An account service or a receiver found
+  it; the key or the token goes into the requests' authorization and nowhere else. An account service or a receiver found
   nowhere or not reached leaves the notice unqueued; a maker whose private room is missing (404), or whose
   instruction the receiver refuses, is passed over and the others are told. Each leaves a line on the service's
   standard error naming the report and why; nothing is retried.
 - **The credentials.** The account service's are its `[server] listen` and `token` from the data root's
   `env/web.toml`, read afresh for every call, each overridden by the setting that names it. A read of a user
-  carries the caller's `Owner-Key` as the console handed it; a relation call carries the token alone.
+  carries the caller's `Owner-Key` as the console handed it; a relation call carries none.
+- **The unit's own key** (`env/identity/voc.token`) goes first on every call: in `Caller-Key` beside the token at
+  the account service, as the bearer at the receiver. A call refused with 401 or 403 is made once more under the
+  token alone, which the service's standard error says once for each address; where no key stands the token alone
+  is sent. The declaration of its relations (「Who calls」) is made under the key alone.
 - **Faults.** A call waits for its answer; no clock cuts one. A read that fails, or answers anything but a success
   or, for the unit, the 404 that says the person stands in none — a person the account service does not know among
   them — fails the request that needed it with 502

@@ -10,7 +10,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::app::App;
-use crate::peers::{Reach, address, http};
+use crate::declared;
+use crate::peers::{Reach, address, http, under_key};
 use crate::settings::Settings;
 use crate::store::Sent;
 
@@ -31,7 +32,7 @@ const NEXT: &str = "Open the report and answer the sender or move its state.";
 const REASON: &str = "Nothing else tells the platform's administrators a report arrived.";
 
 /// The receiver as the unit reaches it: the `[receiver]` settings where they name its address and token, else
-/// `RECEIVER_ADDRESS` and `RECEIVER_TOKEN` from the data root's `env/receiver.env`.
+/// `RECEIVER_ADDRESS` and `RECEIVER_TOKEN` from the data root's `env/receiver.env`, and the unit's own key.
 pub fn receiver(settings: &Settings) -> Result<Reach, String> {
   let file = settings.data_root()?.join(ENV_FILE);
   let named = |setting: &str, variable: &str| -> Result<String, String> {
@@ -46,6 +47,7 @@ pub fn receiver(settings: &Settings) -> Result<Reach, String> {
   Ok(Reach {
     address: address(&named(&settings.receiver.address, ADDRESS_VARIABLE)?),
     token: named(&settings.receiver.token, TOKEN_VARIABLE)?,
+    key: declared::own_key(settings).ok(),
   })
 }
 
@@ -101,10 +103,11 @@ pub fn fact(settings: &Settings, sent: &Sent) -> Value {
   })
 }
 
-/// The receiver's answer to one request behind its token, read as JSON; none for a 404, why where it was not
-/// reached or refused.
+/// The receiver's answer to one request under the unit's key, else behind its token, read as JSON; none for a 404,
+/// why where it was not reached or refused.
 async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Option<Value>, String> {
-  let response = request.bearer_auth(&reach.token).send().await.map_err(|why| {
+  let keyed = reach.key.as_deref().and_then(|key| request.try_clone().map(|request| request.bearer_auth(key)));
+  let response = under_key(&reach.address, keyed, request.bearer_auth(&reach.token)).await.map_err(|why| {
     format!("the receiver at {} could not be reached: {}", reach.address, why.without_url())
   })?;
   let status = response.status();

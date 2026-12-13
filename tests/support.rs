@@ -418,6 +418,7 @@ async fn remove_relation(State(stand): Shared, headers: HeaderMap, Json(body): J
 }
 
 async fn private_room(State(stand): Shared, headers: HeaderMap, Path(account): Path<String>) -> Response {
+  // The token alone: a unit's key is refused here, as by a receiver that does not know it yet.
   if header(&headers, "authorization") != Some(format!("Bearer {RECEIVER_TOKEN}")) {
     return (
       StatusCode::UNAUTHORIZED,

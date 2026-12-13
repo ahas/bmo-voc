@@ -1,14 +1,18 @@
 //! The unit the voc unit calls (`docs/api.md`, 「Calls the voc unit makes」): the account service, read for a
 //! writer's name and a sender's company and asked who holds which relation, found afresh for every call from the
 //! settings or the data root's `env/web.toml`. A read carries the caller's `Owner-Key` as the console handed it, a
-//! relation call the service's token alone; each waits for its answer, and nothing read is kept but what a report
-//! keeps of it.
+//! relation call none; each carries the service's token and, first, the voc unit's own key beside it (`under_key`),
+//! and waits for its answer, and nothing read is kept but what a report keeps of it.
 
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Mutex;
 
+use bmo_chain::CALLER_KEY;
 use serde_json::Value;
 
 use crate::access::Caller;
+use crate::declared;
 use crate::settings::Settings;
 use crate::wire::Company;
 
@@ -17,6 +21,34 @@ use crate::wire::Company;
 pub struct Reach {
   pub address: String,
   pub token: String,
+  /// The voc unit's own key, read with the peer; none where no key stands.
+  pub key: Option<String>,
+}
+
+/// `keyed`, the request under the unit's key, sent first where there is one, and `plain`, the same request under
+/// the token alone, where there is none or the peer at `address` refuses the key.
+pub async fn under_key(
+  address: &str,
+  keyed: Option<reqwest::RequestBuilder>,
+  plain: reqwest::RequestBuilder,
+) -> reqwest::Result<reqwest::Response> {
+  if let Some(keyed) = keyed {
+    let response = keyed.send().await?;
+    if !matches!(response.status(), reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN) {
+      return Ok(response);
+    }
+    say_refused(address);
+  }
+  plain.send().await
+}
+
+/// Says once for each address that it refused the unit's key.
+fn say_refused(address: &str) {
+  static SAID: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+  if SAID.lock().is_ok_and(|mut said| said.insert(address.to_owned())) {
+    eprintln!("bmo-voc: {address} refused the unit's key; asked under the token");
+  }
 }
 
 /// Why a call came to nothing.
@@ -85,7 +117,11 @@ pub fn accounts(settings: &Settings) -> Result<Reach, CallFault> {
     .or_else(|| text("listen").map(|listen| self::address(&listen)));
   let token = given(&named.token).or_else(|| text("token"));
   match (address, token) {
-    (Some(address), Some(token)) => Ok(Reach { address, token }),
+    (Some(address), Some(token)) => Ok(Reach {
+      address,
+      token,
+      key: declared::own_key(settings).ok(),
+    }),
     _ => Err(CallFault::Broken(format!(
       "the account service's address or token is set nowhere: set [accounts] address and token, or [server] listen and token in {}",
       path.display()
@@ -121,8 +157,8 @@ fn url(reach: &Reach, segments: &[&str]) -> Result<reqwest::Url, CallFault> {
   Ok(url)
 }
 
-/// One call of `segments` with `body` where one is given, carrying the account service's token and the
-/// `Owner-Key` of the person it is made for where it names one: the body of a success, null for a success with
+/// One call of `segments` with `body` where one is given, carrying the account service's token, the unit's key and
+/// the `Owner-Key` of the person it is made for where it names one: the body of a success, null for a success with
 /// none, none for a 404, else the fault it came to.
 async fn call(
   http: &reqwest::Client,
@@ -132,15 +168,17 @@ async fn call(
   segments: &[&str],
   body: Option<&Value>,
 ) -> Result<Option<Value>, CallFault> {
-  let mut request = http.request(method, url(reach, segments)?).bearer_auth(&reach.token);
+  let mut request = http.request(method, url(reach, segments)?);
   if let Some(user) = owner {
     request = request.header("Owner-Key", user);
   }
   if let Some(body) = body {
     request = request.json(body);
   }
-  let response = request
-    .send()
+  let keyed = reach.key.as_deref().and_then(|key| {
+    request.try_clone().map(|request| request.bearer_auth(&reach.token).header(CALLER_KEY, key))
+  });
+  let response = under_key(&reach.address, keyed, request.bearer_auth(&reach.token))
     .await
     .map_err(|why| CallFault::Broken(format!("the account service could not be reached: {why}")))?;
   let status = response.status();

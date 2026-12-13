@@ -11,6 +11,7 @@ mod keys;
 mod notices;
 mod openapi;
 mod reports;
+mod retry;
 mod repository;
 mod road;
 mod store;
