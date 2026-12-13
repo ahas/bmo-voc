@@ -6,6 +6,7 @@ pub mod access;
 pub mod api;
 pub mod app;
 pub mod console;
+pub mod declared;
 pub mod error;
 pub mod events;
 pub mod notices;
@@ -66,6 +67,7 @@ pub async fn serve_on(
   };
   tokio::spawn(access::own_every_report(Arc::clone(&app)));
   tokio::spawn(access::own_the_stream(Arc::clone(&app)));
+  tokio::spawn(declared::keep_declared(Arc::clone(&app), declared::PAUSE));
   let stopping = Arc::clone(&app);
   // Both roads answer this router: the address configured, and the machine's socket beside its port.
   bmo_app_transport::serving(listener, router(Served { app, face }))

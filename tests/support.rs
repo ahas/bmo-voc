@@ -463,6 +463,13 @@ pub fn scratch() -> PathBuf {
   folder
 }
 
+/// A unit's key written under the data root of the service in `folder`, as the install's `identity` step leaves it.
+pub fn keep_key(folder: &FilePath, namespace: &str, key: &str) {
+  let identity = folder.join("data/env/identity");
+  std::fs::create_dir_all(&identity).unwrap();
+  std::fs::write(identity.join(format!("{namespace}.token")), format!("{key}\n")).unwrap();
+}
+
 /// Settings over the stand-in, with the store, the attachments and the console bundle in `folder`, and the data
 /// root's `env/receiver.env` naming the stand-in as the receiver.
 pub fn settings(stand: &Stand, folder: &FilePath) -> Settings {

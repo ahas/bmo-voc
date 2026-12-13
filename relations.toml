@@ -1,0 +1,59 @@
+# What this unit's own design allows, declared to the account service under the unit's key every time it starts
+# (docs/api.md, 「Who calls」). Each line's object stands in this unit's own namespace. The classes of route a key
+# is judged on are `voc/screen:*` (every route of the screens, for a person), `voc/stream:events` (the event stream
+# read for no person), `voc/report:*` (every report read for no person), `voc/health:root` and the console's own
+# standing; what a person reaches on one report is the account service's relations on it.
+
+# The console acts for every signed-in person and reads the event stream for nobody.
+[[relation]]
+subject = "service:web"
+relation = "act_for"
+object = "voc/user:*"
+why = "The console calls the screens' routes for the signed-in person."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "voc/screen:*"
+why = "The console reads and writes the screens' routes for the person."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "voc/console:root"
+why = "The console is the unit whose screens the console face guards; no other unit holds this."
+
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "voc/stream:events"
+why = "The console reads every event, to ring each notice by the account it names."
+
+# The console's own read of the events stands as the platform's.
+[[relation]]
+subject = "system:root"
+relation = "owner"
+object = "voc/stream:events"
+why = "The platform's own subject views the event stream."
+
+# Every signed-in person uses the screens.
+[[relation]]
+subject = "user:*"
+relation = "editor"
+object = "voc/screen:*"
+why = "Every signed-in person sends and reads reports; which ones they reach is judged on each report."
+
+# The deployment's health probe.
+[[relation]]
+subject = "service:testbed"
+relation = "viewer"
+object = "voc/health:root"
+why = "The testbed probes the unit's health."
+
+# no relation: the operator's `health` and `console-reach` commands run on this machine and use the service token of
+#   the deployment's settings.
+# no relation: reading every report for no person (`voc/report:*`) is the service token's road alone; no unit of
+#   the platform calls it, so no key is given it.
+# no relation: the calls of the account service and the receiver are calls on those units' objects, which they
+#   declare and judge.
+# no relation: each report's own tuple is written as the report is sent, never designed.
