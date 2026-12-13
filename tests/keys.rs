@@ -5,7 +5,9 @@
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::support::{CONSOLE, KEY_ACTING, KEY_TESTBED, KEY_WEB, MAKER, SENDER, Service, TOKEN};
+use crate::support::{
+  Account, CONSOLE, KEY_ACTING, KEY_TESTBED, KEY_WEB, MAKER, SENDER, Service, TOKEN, console, report,
+};
 
 const KEY_UNKNOWN: &str = "key-unknown";
 /// Account ids, as a unit's key names a person.
@@ -28,6 +30,24 @@ async fn the_consoles_key_acts_for_the_person_it_names_on_the_side_the_relations
       asked(&service, "/me", KEY_WEB, &[("Owner-Key", person), ("Owner-Role", "member")]).await;
     assert_eq!((status, me["user"].as_str(), me["side"].as_str()), (200, Some(person), Some(side)), "{me}");
   }
+  service.stop().await;
+}
+
+#[tokio::test]
+async fn the_consoles_key_writes_a_report_as_the_person_it_names() {
+  let service = Service::fresh().await;
+  let account = Account {
+    full_name: "Keyed Sender".to_owned(),
+    company: None,
+  };
+  service.stand.accounts.lock().unwrap().insert(PERSON.to_owned(), account);
+  let form = report("bug", "Keyed").to_string();
+  let person = console(PERSON, "member");
+
+  let (status, refused) = service.post_form(Some(KEY_ACTING), &person, Some(&form), &[]).await;
+  assert_eq!(status, 403, "{refused}");
+  let (status, sent) = service.post_form(Some(KEY_WEB), &person, Some(&form), &[]).await;
+  assert_eq!((status, sent["sender"]["user"].as_str()), (201, Some(PERSON)), "{sent}");
   service.stop().await;
 }
 

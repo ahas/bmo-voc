@@ -276,6 +276,7 @@ dependencies = [
 name = "bmo-voc"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "axum",
  "bmo-app-transport",
  "bmo-chain",
