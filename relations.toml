@@ -52,6 +52,7 @@ why = "The testbed probes the unit's health."
 
 # no relation: the operator's `health` and `console-reach` commands run on this machine and use the service token of
 #   the deployment's settings.
+# no relation: the client's dev app relays to the service with `BMO_DEV_VOC_TOKEN` on a developer's machine.
 # no relation: reading every report for no person (`voc/report:*`) is the service token's road alone; no unit of
 #   the platform calls it, so no key is given it.
 # no relation: the calls of the account service and the receiver are calls on those units' objects, which they

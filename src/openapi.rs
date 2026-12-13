@@ -302,7 +302,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       path: "/events",
       id: "readEvents",
       tag: "events-stream",
-      summary: "The events the voc unit publishes, as a server-sent stream, or a page to Accept: application/json: an event told to one maker to that maker alone and any other to every maker, the events of the reports a sender owns alone to a sender, and every one to a reader of everything and to the console's own read, its credential with no Owner-Key.",
+      summary: "The events the voc unit publishes, as a server-sent stream, or a page to Accept: application/json: an event told to one maker to that maker alone and any other to every maker, the events of the reports a sender owns alone to a sender, and every one to a reader of everything and to the console's own read, its credential or its key with no Owner-Key.",
       parameters: {
         let mut parameters = query::<EventsQuery>(g);
         parameters.push(json!({
@@ -329,7 +329,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       path: "/console-manifest",
       id: "readConsoleManifest",
       tag: "console",
-      summary: "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential alone.",
+      summary: "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential or its key alone.",
       parameters: vec![],
       body: None,
       answers: vec![(200, Some(json!({ "application/json": { "schema": { "type": "object" } } })))],
@@ -340,7 +340,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       path: "/console/{file}",
       id: "readConsoleFile",
       tag: "console",
-      summary: "A file of the console bundle at the path the manifest names: the words to the console's credential alone, the module, the stylesheet and every other file to it with the manifest's Owner-Role and Owner-Key.",
+      summary: "A file of the console bundle at the path the manifest names: the words to the console's credential or its key alone, the module, the stylesheet and every other file to it with the manifest's Owner-Role and Owner-Key.",
       parameters: vec![path_parameter(g, "file", "The file's name, as the manifest gives it.")],
       body: None,
       answers: vec![(200, Some(json!({ "*/*": { "schema": { "type": "string" } } })))],

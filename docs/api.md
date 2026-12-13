@@ -20,7 +20,7 @@ a unit under its own key:
 | the console | the console credential (`[console] token`) and `Owner-Key` | the signed-in person: the maker where the account service's relations hold `admin` on `platform:root` for the user, a sender otherwise |
 | a reader of everything | the service token (`[server] token`) alone | nobody: it reads every report and writes nothing |
 | a person's read of the events | the console credential and `Owner-Key`, on `GET /events` | the signed-in person, judged on the account service's relations alone and never on a role header: the maker reads every event, a sender reads the events of the reports they hold `owner` on, and a person who holds neither is refused 403 `forbidden` |
-| the console's own read of the events | the console credential with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else, where the account service holds `system:root` a `viewer` of `voc/stream:events`; 403 `forbidden` where it does not, does not answer or is not named in the settings |
+| the console's own read of the events | the console credential, or its key, with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else, where the account service holds `system:root` a `viewer` of `voc/stream:events`; 403 `forbidden` where it does not, does not answer or is not named in the settings |
 
 - **A unit's own key** is any bearer that is neither token, which the account service answers for
   (`POST /callers/check`) on the relations the unit declares (`relations.toml`), judged before the route. A key
@@ -131,7 +131,7 @@ same guard over the routes the screens call. This service supplies the face:
   `/unread` under `count`; no calls, socket, relays or share reads;
 - **the bundle build's folder** (`[console] folder`), as bmo-ui's bundle build writes it: `bundle.js`, `bundle.css`,
   `words.json` and `layer.json`, read once at start;
-- **the console's credential** (`[console] token`).
+- **the console's credential** (`[console] token`), taken beside the console's own key.
 
 Where the credential is empty, or the folder cannot be served, no face stands and the console's routes answer 404
 `no-route`; the service's own routes are answered as ever. `bmo-voc console-reach` prints, as one JSON object,

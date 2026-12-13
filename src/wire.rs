@@ -29,7 +29,7 @@ pub enum Side {
   Maker,
   /// A person who is not a platform administrator: they send reports and read their own.
   Sender,
-  /// The service token alone: it reads every report and writes nothing.
+  /// The service token: it reads every report and writes nothing. A unit's key naming no person is no such reader.
   Reader,
 }
 

@@ -9,8 +9,8 @@ use crate::wire::WireError;
 /// service's own.
 pub const CODES: [(&str, u16, &str); 15] = [
   ("bad-request", 400, "the body, the path or the query is not the shape the route takes"),
-  ("unauthorized", 401, "the token is missing or wrong"),
-  ("forbidden", 403, "the token is right but the caller may not do this"),
+  ("unauthorized", 401, "the bearer is missing or wrong"),
+  ("forbidden", 403, "the bearer is let in but the caller may not do this"),
   ("no-route", 404, "no route answers this method and path"),
   ("not-found", 404, "nothing the caller reads stands at what the path names"),
   ("conflict", 409, "the row's state does not take this act"),
@@ -65,7 +65,7 @@ impl ApiError {
   }
 
   pub fn unauthorized() -> Self {
-    Self::of("unauthorized", "The bearer token is missing or wrong.")
+    Self::of("unauthorized", "The bearer is missing or wrong.")
   }
 
   pub fn forbidden(error: impl Into<String>) -> Self {
