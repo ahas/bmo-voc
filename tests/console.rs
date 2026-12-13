@@ -110,7 +110,7 @@ async fn the_face_takes_the_consoles_key_and_no_other() {
   build(&folder, Some(&installed_layer()));
   let service = Service::start(&stand().await, folder).await;
 
-  for (bearer, expected) in [(KEY_WEB, 200), (KEY_ACTING, 403), (TOKEN, 403)] {
+  for (bearer, expected) in [(KEY_WEB, 200), (KEY_ACTING, 401), (TOKEN, 401)] {
     let (status, served) = service.ask(Method::GET, "/console-manifest", Some(bearer), &[], None).await;
     assert_eq!(status, expected, "{bearer}: {served}");
   }
