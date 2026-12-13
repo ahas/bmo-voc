@@ -7,6 +7,7 @@ mod attachments;
 mod console;
 mod declared;
 mod events;
+mod keys;
 mod notices;
 mod openapi;
 mod reports;

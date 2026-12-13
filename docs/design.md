@@ -116,7 +116,8 @@ told once, as it arrives; a reply or a state change is not told in a room.
   stand. The owner relation is asked, not `viewer`, so a head of a unit reads nothing of the people under it.
 - **The maker reads every report** of every company, and filters the inbox by kind, state and company.
 - **Nothing of a report is read by a caller who is neither,** but the service token, which reads every report and
-  writes nothing.
+  writes nothing. A unit's own key reaches only what the unit's declared relations give it (`docs/api.md`, 「Who
+  calls」).
 - **A relation the account service does not answer refuses the request;** nothing is read or written on a guess.
 
 ## A maker elsewhere

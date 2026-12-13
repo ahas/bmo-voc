@@ -20,6 +20,8 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+# The console face's question of whether a key is the console's is an async trait.
+async-trait = "0.1.92"
 # The routes the service answers on, a report's files read as multipart form data.
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 # The account service's delegation chain client: the unit's designed relations declared under its own key.

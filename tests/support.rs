@@ -44,6 +44,32 @@ pub const LONE_SENDER: &str = "tester-alone";
 pub const MAKER: &str = "qa-admin";
 pub const OTHER_MAKER: &str = "qa-admin-two";
 
+/// The units' keys the stand-in knows, each naming its unit. `acting` holds `act_for` and no line of its own.
+pub const KEY_WEB: &str = "key-web";
+pub const KEY_TESTBED: &str = "key-testbed";
+pub const KEY_ACTING: &str = "key-acting";
+
+fn unit_of(key: &str) -> Option<&'static str> {
+  [KEY_WEB, KEY_TESTBED, KEY_ACTING]
+    .into_iter()
+    .find(|known| *known == key)
+    .and_then(|known| known.strip_prefix("key-"))
+}
+
+/// Whether the unit's `relations.toml` gives `subject` `relation` on `object`, a kind's line covering its objects
+/// and `editor` holding `viewer`.
+fn designed(subject: &str, relation: &str, object: &str) -> bool {
+  let acting = subject == "service:acting" && relation == "act_for" && object.starts_with("voc/user:");
+  acting
+    || bmo_voc::declared::lines().unwrap().iter().any(|line| {
+      (line.subject == subject || (line.subject == "user:*" && subject.starts_with("user:")))
+        && (line.relation == relation
+          || (relation == "viewer" && ["editor", "owner"].contains(&line.relation.as_str())))
+        && (line.object == object
+          || line.object.strip_suffix(":*").is_some_and(|kind| object.starts_with(&format!("{kind}:"))))
+    })
+}
+
 /// One relation as the stand-in's store keeps it: its subject, its relation and its object.
 pub type Tuple = (String, String, String);
 
@@ -335,6 +361,26 @@ async fn checks(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value
   Json(json!({ "allowed": allowed })).into_response()
 }
 
+/// `for` asks whether the unit acts for the person and the person may, never the unit's own line.
+async fn check_caller(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+  if let Some(refused) = related(&stand, &headers, "caller", &body) {
+    return refused;
+  }
+  let word = |name: &str| body[name].as_str().unwrap_or_default().to_owned();
+  let (key, relation, object) = (word("key"), word("relation"), word("object"));
+  let unit = unit_of(&key);
+  let holds = unit.is_some_and(|unit| {
+    let subject = format!("service:{unit}");
+    match body["for"].as_str() {
+      None => designed(&subject, &relation, &object),
+      Some(person) => {
+        designed(&subject, "act_for", &format!("voc/{person}")) && designed(person, &relation, &object)
+      }
+    }
+  });
+  Json(json!({ "caller": unit, "holds": holds })).into_response()
+}
+
 async fn subjects(State(stand): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
   if let Some(refused) = related(&stand, &headers, "subjects", &body) {
     return refused;
@@ -439,6 +485,7 @@ pub async fn stand() -> Stand {
   let router = Router::new()
     .route("/users/{user}", get(read_user))
     .route("/users/{user}/unit", get(user_unit))
+    .route("/callers/check", post(check_caller))
     .route("/relations/check", post(check))
     .route("/relations/checks", post(checks))
     .route("/relations/subjects", post(subjects))

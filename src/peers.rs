@@ -248,6 +248,24 @@ pub async fn holds(http: &reqwest::Client, reach: &Reach, relation: &Relation) -
   answer["allowed"].as_bool().ok_or_else(misshapen)
 }
 
+/// Whether the unit behind `key` holds `relation` on `object`, or, for a person `user:<id>`, whether it acts for
+/// them and they hold it.
+pub async fn caller_holds(
+  http: &reqwest::Client,
+  reach: &Reach,
+  key: &str,
+  relation: &str,
+  object: &str,
+  acting_for: Option<&str>,
+) -> Result<bool, CallFault> {
+  let mut body = serde_json::json!({ "key": key, "relation": relation, "object": object });
+  if let Some(person) = acting_for {
+    body["for"] = serde_json::json!(person);
+  }
+  let answer = relation_call(http, reach, reqwest::Method::POST, &["callers", "check"], &body).await?;
+  answer["holds"].as_bool().ok_or_else(misshapen)
+}
+
 /// The users holding `relation` on `object`, each by the account service's user id; units are passed over.
 pub async fn holders(
   http: &reqwest::Client,

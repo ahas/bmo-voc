@@ -12,7 +12,8 @@ where the committed document differs.
 ## Who calls
 
 The service listens on the loopback at the address its settings name (`[server] listen`, by convention
-`127.0.0.1:13134`), under `Authorization: Bearer <token>`. A caller is one of two:
+`127.0.0.1:13134`), under `Authorization: Bearer <token or key>`. A caller is the console, a reader of everything or
+a unit under its own key:
 
 | Caller | Credential and headers | Acts as |
 |---|---|---|
@@ -21,7 +22,19 @@ The service listens on the loopback at the address its settings name (`[server] 
 | a person's read of the events | the console credential and `Owner-Key`, on `GET /events` | the signed-in person, judged on the account service's relations alone and never on a role header: the maker reads every event, a sender reads the events of the reports they hold `owner` on, and a person who holds neither is refused 403 `forbidden` |
 | the console's own read of the events | the console credential with no `Owner-Key` header, on `GET /events` alone | nobody: it reads every event, to ring each notice by the account the event names, and nothing else, where the account service holds `system:root` a `viewer` of `voc/stream:events`; 403 `forbidden` where it does not, does not answer or is not named in the settings |
 
-- **Refusals of the caller:** no credential or a wrong one is 401 `unauthorized`; a console call with no
+- **A unit's own key** is any bearer that is neither token, which the account service answers for
+  (`POST /callers/check`) on the relations the unit declares (`relations.toml`), judged before the route. A key
+  naming an account in `Owner-Key` needs `viewer` for a `GET` or `HEAD` and `editor` for anything else on
+  `voc/screen:*`, asked twice with both holding: the unit's own line, and, for the person, that the unit acts for
+  them (`act_for` on `voc/user:<id>`) and they hold it; the call is then that person's, as the console's is. A key
+  naming no one reads the events where its unit holds `voc/stream:events`, and otherwise needs the unit to hold
+  `voc/report:*`, which no unit's design does, so it is no reader of everything. `/health` needs `viewer` on
+  `voc/health:root`. A key the account service does not know, one holding less and an `Owner-Key` that is no
+  account id are 403 `forbidden`; a check it does not answer is 502 `upstream-failed`. The console's key, the one
+  holding `editor` on `voc/console:root`, is taken by the console face as its credential is. The unit's lines are
+  declared to the account service (`PUT /relations/designed`) under its own key, the data root's
+  `env/identity/voc.token`, each time it starts, asked again while the account service does not answer.
+- **Refusals of the caller:** no credential is 401 `unauthorized`; a console call with no
   `Owner-Key`, a blank one or one longer than 200 characters is 403 `forbidden`; a write by a reader of everything,
   a read mark among them, is 403 `forbidden`. Where the console face stands, it admits a console call by the
   console's `Owner-Role` as its contract asks; past it the service reads no role, and the relations alone decide the side and the reach.

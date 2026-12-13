@@ -12,6 +12,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
+use axum::middleware;
 use axum::response::Json;
 use axum::routing::{get, post, put};
 use bmo_console_face::ConsoleFace;
@@ -39,10 +40,15 @@ pub struct Served {
 /// Every route, the unknown ones answered `no-route`: the health and the event stream, the screens' others under
 /// the console face's guard, and the face's own, where a face stands (`docs/api.md`, 「Console」).
 pub fn router(served: Served) -> Router {
-  let screens = screens();
+  // A unit's key is judged behind the face's guard, which passes on every key that is not the console's.
+  let admitted = middleware::from_fn_with_state(Arc::clone(&served.app), access::admit);
+  let screens = screens().route_layer(admitted.clone());
   // The event stream stands outside the face's guard: the console reads it with its own credential and no owner
   // key to ring its notices, and the service's own judging of every reader is the stream's guard.
-  let mut routes = Router::new().route("/health", get(health)).route("/events", get(stream::events));
+  let mut routes = Router::new()
+    .route("/health", get(health))
+    .route("/events", get(stream::events))
+    .route_layer(admitted);
   match &served.face {
     Some(face) => routes = routes.merge(face.guard_screens(screens)).merge(face.router()),
     None => routes = routes.merge(screens),

@@ -11,7 +11,9 @@ use bmo_voc::console::{DECLARATION, reach};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::support::{CONSOLE, MAKER, OTHER_SENDER, SENDER, Service, TOKEN, scratch, settings, stand};
+use crate::support::{
+  CONSOLE, KEY_ACTING, KEY_WEB, MAKER, OTHER_SENDER, SENDER, Service, TOKEN, scratch, settings, stand,
+};
 
 #[tokio::test]
 async fn every_route_is_guarded_and_the_relation_store_names_the_side_whatever_role_the_call_claims() {
@@ -22,7 +24,8 @@ async fn every_route_is_guarded_and_the_relation_store_names_the_side_whatever_r
   };
 
   assert_eq!(get(None, &[]).await, (401, "unauthorized".to_owned()));
-  assert_eq!(get(Some("wrong"), &[]).await, (401, "unauthorized".to_owned()));
+  // A bearer that is neither token is a unit's key, which the account service does not know.
+  assert_eq!(get(Some("wrong"), &[]).await, (403, "forbidden".to_owned()));
   assert_eq!(get(Some(CONSOLE), &[("Owner-Role", "member")]).await, (403, "forbidden".to_owned()));
   assert_eq!(get(Some(CONSOLE), &[("Owner-Key", "tester")]).await, (200, String::new()));
   let long = "k".repeat(201);
@@ -99,6 +102,19 @@ async fn a_console_probe_reaches_the_service_by_its_settings() {
   assert_eq!(reached["address"], settings.base_address());
   assert_eq!(reached["consoleToken"], CONSOLE);
   assert_eq!(reached["token"], TOKEN);
+}
+
+#[tokio::test]
+async fn the_face_takes_the_consoles_key_and_no_other() {
+  let folder = scratch();
+  build(&folder, Some(&installed_layer()));
+  let service = Service::start(&stand().await, folder).await;
+
+  for (bearer, expected) in [(KEY_WEB, 200), (KEY_ACTING, 403), (TOKEN, 403)] {
+    let (status, served) = service.ask(Method::GET, "/console-manifest", Some(bearer), &[], None).await;
+    assert_eq!(status, expected, "{bearer}: {served}");
+  }
+  service.stop().await;
 }
 
 /// The module and the stylesheet a test bundle holds.

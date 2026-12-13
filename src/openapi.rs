@@ -394,7 +394,7 @@ pub fn openapi() -> Value {
         "bearer": {
           "type": "http",
           "scheme": "bearer",
-          "description": "The service token alone, a reader of everything that writes nothing, or the console's credential with Owner-Key and Owner-Role; the console bundle's routes take the console's credential alone.",
+          "description": "The service token alone, a reader of everything that writes nothing, the console's credential with Owner-Key and Owner-Role, or a unit's own key, which the account service answers for on the unit's declared relations; the console bundle's routes take the console's credential or its key.",
         },
       },
     },

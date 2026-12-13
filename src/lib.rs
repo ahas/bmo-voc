@@ -57,7 +57,7 @@ pub async fn serve_on(
     eprintln!("bmo-voc: the console face is not served: no console credential is set");
     None
   } else {
-    match console::face(&app.settings.console.folder, &app.settings.console.token) {
+    match console::face(&app.settings.console.folder, console::credential(&app)) {
       Ok(face) => Some(face),
       Err(why) => {
         eprintln!("bmo-voc: the console face is not served: {why}");
