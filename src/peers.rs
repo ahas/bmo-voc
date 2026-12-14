@@ -219,8 +219,7 @@ async fn read(
   call(http, reach, reqwest::Method::GET, caller.user.as_deref(), segments, None).await
 }
 
-/// A relation route's answer under the service's token alone; a 404 is a fault, since every relation route
-/// answers.
+/// A relation route's answer, asked for no person; a 404 is a fault, since every relation route answers.
 async fn relation_call(
   http: &reqwest::Client,
   reach: &Reach,
