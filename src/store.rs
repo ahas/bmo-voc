@@ -5,8 +5,8 @@
 //! `transact`, so a report and its arrival entry, or a reply and the report's moments, land together.
 
 use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
 
 use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_from_iter};
@@ -65,9 +65,8 @@ pub fn fresh_id() -> String {
 }
 
 /// The SQLite file, shared by every route.
-#[derive(Clone)]
 pub struct Store {
-  connection: Arc<Mutex<Connection>>,
+  connection: Mutex<Connection>,
 }
 
 impl Store {
@@ -83,7 +82,7 @@ impl Store {
       .map_err(at)?;
     migrate(&mut connection).map_err(|why| format!("{}: {why}", path.display()))?;
     Ok(Self {
-      connection: Arc::new(Mutex::new(connection)),
+      connection: Mutex::new(connection),
     })
   }
 
@@ -464,9 +463,21 @@ pub fn insert_report(transaction: &Transaction, sent: &Sent) -> Answer<()> {
       ],
     )?;
   }
+  enter_state(transaction, &sent.id, State::Received, &sent.sender, Side::Sender, sent.at)
+}
+
+/// One entry of a report's state history: the state it came to, by whom of which side, and when.
+fn enter_state(
+  transaction: &Transaction,
+  report: &str,
+  state: State,
+  by: &Person,
+  side: Side,
+  at: i64,
+) -> Answer<()> {
   transaction.execute(
     "INSERT INTO states (report_id, state, by_user, by_name, side, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-    params![sent.id, received, sent.sender.user, sent.sender.name, Side::Sender.word(), sent.at],
+    params![report, state.word(), by.user, by.name, side.word(), at],
   )?;
   Ok(())
 }
@@ -509,10 +520,7 @@ pub fn move_state(
   if changed == 0 {
     return Ok(false);
   }
-  transaction.execute(
-    "INSERT INTO states (report_id, state, by_user, by_name, side, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-    params![report, state.word(), by.user, by.name, Side::Maker.word(), at],
-  )?;
+  enter_state(transaction, report, state, by, Side::Maker, at)?;
   acted(transaction, report, Side::Maker, at)?;
   Ok(true)
 }

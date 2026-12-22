@@ -11,13 +11,13 @@ use serde::Deserialize;
 /// The defaults, as the repository's own settings file states them.
 const DEFAULTS: &str = include_str!("../settings.toml");
 /// The settings file a deployment may give.
-pub const SETTINGS_FILE: &str = "settings.toml";
+const SETTINGS_FILE: &str = "settings.toml";
 /// The file a deployment overrides it with.
-pub const LOCAL_SETTINGS_FILE: &str = "settings.local.toml";
+const LOCAL_SETTINGS_FILE: &str = "settings.local.toml";
 /// The environment variable naming the settings folder.
-pub const SETTINGS_FOLDER: &str = "BMO_VOC_SETTINGS";
+const SETTINGS_FOLDER: &str = "BMO_VOC_SETTINGS";
 /// What every environment variable that sets a key begins with.
-pub const ENVIRONMENT_PREFIX: &str = "BMO_VOC";
+const ENVIRONMENT_PREFIX: &str = "BMO_VOC";
 
 /// Everything the service and its command are started with.
 #[derive(Clone, Debug, Deserialize)]

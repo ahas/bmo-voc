@@ -1,19 +1,18 @@
 //! A refusal or a failure, answered in the platform's error shape (`docs/api.md`, 「Codes」).
 
-use axum::http::{StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
 use crate::wire::WireError;
 
 /// Every code the service answers, each with its status and what it means: the platform's common codes, then the
 /// service's own.
-pub const CODES: [(&str, u16, &str); 15] = [
+pub const CODES: [(&str, u16, &str); 13] = [
   ("bad-request", 400, "the body, the path or the query is not the shape the route takes"),
   ("unauthorized", 401, "the bearer is missing or wrong"),
   ("forbidden", 403, "the bearer is let in but the caller may not do this"),
   ("no-route", 404, "no route answers this method and path"),
   ("not-found", 404, "nothing the caller reads stands at what the path names"),
-  ("conflict", 409, "the row's state does not take this act"),
   ("gone", 410, "a resume from before the events the service keeps"),
   ("failed", 500, "the service failed"),
   (
@@ -21,7 +20,6 @@ pub const CODES: [(&str, u16, &str); 15] = [
     502,
     "the account service failed a read a call needed; nothing of the call is written",
   ),
-  ("not-ready", 503, "the service is not ready"),
   ("maker-side", 403, "a report sent by the maker"),
   ("sender-side", 403, "a state moved, or the companies read, by a sender"),
   (
@@ -37,6 +35,15 @@ pub const CODES: [(&str, u16, &str); 15] = [
   ),
 ];
 
+/// The status and the meaning of `code`; a code the table does not hold is a 500 with no meaning.
+pub(crate) fn stated(code: &str) -> (u16, &'static str) {
+  CODES
+    .iter()
+    .find(|(name, ..)| *name == code)
+    .map(|&(_, status, meaning)| (status, meaning))
+    .unwrap_or((500, ""))
+}
+
 /// A refusal or a failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ApiError {
@@ -47,14 +54,8 @@ pub struct ApiError {
 
 impl ApiError {
   fn of(code: &'static str, error: impl Into<String>) -> Self {
-    let status = CODES
-      .iter()
-      .find(|(name, ..)| *name == code)
-      .map(|(_, status, _)| *status)
-      .unwrap_or(500);
-
     Self {
-      status,
+      status: stated(code).0,
       code,
       error: error.into(),
     }
@@ -123,13 +124,7 @@ impl IntoResponse for ApiError {
       code: self.code.to_owned(),
       error: self.error,
     };
-    let mut response = (status, axum::Json(body)).into_response();
-    if status == StatusCode::SERVICE_UNAVAILABLE {
-      response
-        .headers_mut()
-        .insert(header::RETRY_AFTER, header::HeaderValue::from_static("2"));
-    }
-    response
+    (status, axum::Json(body)).into_response()
   }
 }
 

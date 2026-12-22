@@ -184,14 +184,13 @@ probe」).
 |---|---|---|
 | GET | `/health` | `ready`, `reason` (null when ready), `version` |
 
-The service is ready while its store is open and its attachment folder stands, and answers the reason where either
-does not; no upstream stands between it and
-readiness. `bmo-voc health` asks it at the address its settings name and answers 0 where it is ready.
+The service is ready while its attachment folder stands, and answers the reason where it does not; no upstream
+stands between it and readiness. `bmo-voc health` asks it at the address its settings name and answers 0 where it is ready.
 
 ## Codes
 
 Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `unauthorized`, `forbidden`, `no-route`,
-`not-found`, `conflict`, `gone`, `failed`, `upstream-failed`, `not-ready`):
+`not-found`, `gone`, `failed`, `upstream-failed`):
 
 | Code | Status | When |
 |---|---|---|

@@ -1994,7 +1994,8 @@
     }
   ],
   "x-calls": [
-    "the account service"
+    "the account service",
+    "the receiver"
   ],
   "x-event-data": {
     "inbox.followed": {

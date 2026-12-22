@@ -13,7 +13,7 @@ use axum::response::sse::{Event as Sent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use futures_util::{StreamExt, stream};
 
-use super::{Answer, Served, query};
+use super::{Answer, MOST, PAGE, Served, query};
 use crate::access::{self, Caller, event_reader, header_text};
 use crate::app::App;
 use crate::error::ApiError;
@@ -74,8 +74,8 @@ pub(super) async fn events(
   let kinded = move |event: &StreamEvent| kinds.as_ref().is_none_or(|kinds| kinds.contains(&event.kind));
   let paged = header_text(&headers, "accept").is_some_and(|accepted| accepted.contains("application/json"));
   if paged {
-    let limit = given.limit.unwrap_or(50);
-    if !(1..=200).contains(&limit) {
+    let limit = given.limit.unwrap_or(PAGE);
+    if !(1..=MOST).contains(&limit) {
       return Err(ApiError::bad_request("`limit` is 1 to 200."));
     }
     let (events, was_gone) = app.events.after(after.unwrap_or(app.events.first()));

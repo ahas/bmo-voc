@@ -20,7 +20,7 @@ pub const RELATIONS: &str = include_str!("../relations.toml");
 /// How long the account service has to answer one declaration.
 const WAIT: Duration = Duration::from_secs(30);
 /// How long a declaration the account service did not take waits before it is made again.
-pub const PAUSE: Duration = Duration::from_secs(5);
+const PAUSE: Duration = Duration::from_secs(5);
 
 /// The lines of the unit's own `relations.toml`.
 pub fn lines() -> Result<Vec<Designed>, String> {
@@ -43,8 +43,8 @@ pub async fn declare(settings: &Settings, pause: Duration) -> Result<(), String>
 }
 
 /// The declaration made beside the serving: a failure is said once in the journal and the unit serves all the same.
-pub async fn keep_declared(app: Arc<App>, pause: Duration) {
-  if let Err(why) = declare(&app.settings, pause).await {
+pub async fn keep_declared(app: Arc<App>) {
+  if let Err(why) = declare(&app.settings, PAUSE).await {
     eprintln!("bmo-voc: the relations were not declared: {why}");
   }
 }

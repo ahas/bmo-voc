@@ -65,25 +65,21 @@ fn openapi(file: &PathBuf) -> Result<(), String> {
   std::fs::write(file, document).map_err(|why| format!("{}: {why}", file.display()))
 }
 
+async fn run(verb: Verb) -> Result<(), String> {
+  match verb {
+    Verb::Openapi { file } => openapi(&file),
+    Verb::Serve => bmo_voc::serve(Settings::load()?).await,
+    Verb::Health => health(&Settings::load()?).await,
+    Verb::ConsoleReach => {
+      println!("{}", bmo_voc::console::reach(&Settings::load()?));
+      Ok(())
+    }
+  }
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
-  let Command { verb } = Command::parse();
-  let ended = match verb {
-    Verb::Openapi { file } => openapi(&file),
-    verb => match Settings::load() {
-      Err(why) => Err(why),
-      Ok(settings) => match verb {
-        Verb::Serve => bmo_voc::serve(settings).await,
-        Verb::Health => health(&settings).await,
-        Verb::ConsoleReach => {
-          println!("{}", bmo_voc::console::reach(&settings));
-          Ok(())
-        }
-        Verb::Openapi { .. } => Ok(()),
-      },
-    },
-  };
-  match ended {
+  match run(Command::parse().verb).await {
     Ok(()) => ExitCode::SUCCESS,
     Err(why) => {
       eprintln!("bmo-voc: {why}");

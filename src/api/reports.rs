@@ -76,7 +76,6 @@ fn whole(app: &App, id: &str, side: Side) -> Answer<Report> {
     .ok_or_else(|| ApiError::failed(format!("the report {id} is gone from the store")))
 }
 
-/// The data every event of a report carries.
 /// `event` told to each of `makers`, one event naming each.
 fn told(app: &App, kind: &str, event: &ReportEvent, makers: &[String]) {
   for maker in makers {
@@ -90,6 +89,7 @@ fn told(app: &App, kind: &str, event: &ReportEvent, makers: &[String]) {
   }
 }
 
+/// The data every event of a report carries.
 fn event_of(head: &Head) -> ReportEvent {
   ReportEvent {
     report_id: head.id.clone(),

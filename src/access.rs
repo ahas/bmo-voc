@@ -125,8 +125,7 @@ fn stream_reading() -> Relation {
 
 /// The stream's owner relation written as the service starts, in the background, tried again until the account
 /// service takes it; one that stands already changes nothing. Only a missing setting of the account service, or a
-/// client for its address that cannot be built, ends it
-/// unwritten, said on the log.
+/// client for its address that cannot be built, ends it unwritten, said on the log.
 pub async fn own_the_stream(app: Arc<App>) {
   let reach = match peers::accounts(&app.settings) {
     Ok(reach) => reach,
@@ -293,8 +292,9 @@ pub async fn key_holds(
 /// the console service's own read, which reads every event to ring each by the field it names and writes nothing,
 /// and is let only where the account service holds the platform a viewer of the stream, the relation this service
 /// writes as it starts, and refused 403 where it does not, does not answer or is not named; a person's read still
-/// carries their key and is judged on the relations alone, never on a role header: the maker where they hold `admin` on the platform, a sender where they hold `owner` on a report
-/// they sent, and a person who holds neither is refused.
+/// carries their key and is judged on the relations alone, never on a role header: the maker where they hold `admin`
+/// on the platform, a sender where they hold `owner` on a report they sent, and a person who holds neither is
+/// refused.
 pub async fn event_reader(app: &App, headers: &HeaderMap) -> Answer<Caller> {
   if credential(app, headers)? == Credential::Console && !headers.contains_key("owner-key") {
     let refused = || ApiError::forbidden("The platform holds no read of this service's events.");

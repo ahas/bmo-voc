@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use schemars::generate::{SchemaGenerator, SchemaSettings};
 use serde_json::{Map, Value, json};
 
-use crate::error::CODES;
+use crate::error::{CODES, stated};
 use crate::events::{ANSWERED, CHANGED, FOLLOWED, INBOX_FOLLOWED, INBOX_RECEIVED, KINDS, RECEIVED};
 use crate::wire::{
   Company, EventsQuery, Health, MakerEvent, Me, NewReply, NewReport, Page, Reply, Report, ReportChanged,
@@ -42,11 +42,7 @@ struct Route {
 fn error_answer(error: &Value, codes: &[&str]) -> Value {
   let description = codes
     .iter()
-    .map(|code| {
-      let meaning =
-        CODES.iter().find(|(name, ..)| name == code).map(|(.., meaning)| *meaning).unwrap_or("");
-      format!("`{code}`: {meaning}")
-    })
+    .map(|code| format!("`{code}`: {}", stated(code).1))
     .collect::<Vec<_>>()
     .join("\n");
   json!({ "description": description, "content": { "application/json": { "schema": error } } })
@@ -60,12 +56,7 @@ impl Route {
     codes.dedup();
     let mut statuses: BTreeMap<u16, Vec<&str>> = BTreeMap::new();
     for code in &codes {
-      let status = CODES
-        .iter()
-        .find(|(name, ..)| name == code)
-        .map(|(_, status, _)| *status)
-        .unwrap_or(500);
-      statuses.entry(status).or_default().push(code);
+      statuses.entry(stated(code).0).or_default().push(code);
     }
     let mut responses = Map::new();
     for (status, content) in self.answers {
@@ -383,7 +374,7 @@ pub fn openapi() -> Value {
     "servers": [{ "url": "/", "description": "the voc service" }],
     "security": [{ "bearer": [] }],
     "x-layer": "downstream",
-    "x-calls": ["the account service"],
+    "x-calls": ["the account service", "the receiver"],
     "x-events": KINDS,
     "x-event-data": events,
     "tags": tags.iter().map(|tag| json!({ "name": tag })).collect::<Vec<_>>(),
