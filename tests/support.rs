@@ -515,10 +515,10 @@ pub fn scratch() -> PathBuf {
 }
 
 /// A unit's key written under the data root of the service in `folder`, as the install's `identity` step leaves it.
-pub fn keep_key(folder: &FilePath, namespace: &str, key: &str) {
+pub fn keep_key(folder: &FilePath, key: &str) {
   let identity = folder.join("data/env/identity");
   std::fs::create_dir_all(&identity).unwrap();
-  std::fs::write(identity.join(format!("{namespace}.token")), format!("{key}\n")).unwrap();
+  std::fs::write(identity.join("voc.token"), format!("{key}\n")).unwrap();
 }
 
 /// Settings over the stand-in, with the store, the attachments and the console bundle in `folder`, and the data
@@ -620,6 +620,7 @@ pub struct Service {
   pub address: String,
   pub folder: PathBuf,
   pub stand: Stand,
+  client: reqwest::Client,
   stop: Option<oneshot::Sender<()>>,
   ended: Option<tokio::task::JoinHandle<Result<(), String>>>,
 }
@@ -653,6 +654,7 @@ impl Service {
       address,
       folder,
       stand: stand.clone(),
+      client: reqwest::Client::builder().no_proxy().build().unwrap(),
       stop: Some(stop),
       ended: Some(ended),
     }
@@ -660,7 +662,14 @@ impl Service {
 
   /// Stops the service and waits for it to end.
   pub async fn stop(self) {
-    let Self { stop, ended, .. } = self;
+    let Self {
+      client,
+      stop,
+      ended,
+      ..
+    } = self;
+    // Its pooled connections would hold the graceful shutdown.
+    drop(client);
     if let Some(stop) = stop {
       let _ = stop.send(());
     }
@@ -677,11 +686,7 @@ impl Service {
     bearer: Option<&str>,
     headers: &[(&str, &str)],
   ) -> reqwest::RequestBuilder {
-    let mut request = reqwest::Client::builder()
-      .no_proxy()
-      .build()
-      .unwrap()
-      .request(method, format!("{}{path}", self.address));
+    let mut request = self.client.request(method, format!("{}{path}", self.address));
     if let Some(bearer) = bearer {
       request = request.bearer_auth(bearer);
     }

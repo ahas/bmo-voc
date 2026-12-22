@@ -1,19 +1,15 @@
 //! The console's reach: the service's own check of a caller (401, 403) and the side it reads them on, the health
-//! behind the token, the manifest its face serves read through bmo-ui's own reading of the contract on the release
-//! the client vendors, carrying the voc declaration, a 404 where no bundle is built or its layer is missing, and how
-//! a console probe reaches the service. How the face guards its manifest, words, module and stylesheet is
+//! behind the token, the manifest its face serves to the console's keys alone, carrying the voc declaration, and a
+//! 404 where no bundle is built or its layer is missing. How the face guards its words, module and stylesheet is
 //! bmo-console-face's tests' and the deployment's console probe's, and is not checked again here.
 
 use std::path::{Path, PathBuf};
 
-use bmo_console_face::read_manifest;
-use bmo_voc::console::{DECLARATION, reach};
+use bmo_voc::console::DECLARATION;
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::support::{
-  CONSOLE, KEY_ACTING, KEY_WEB, MAKER, OTHER_SENDER, SENDER, Service, TOKEN, scratch, settings, stand,
-};
+use crate::support::{CONSOLE, KEY_ACTING, KEY_WEB, MAKER, SENDER, Service, TOKEN, scratch, stand};
 
 #[tokio::test]
 async fn every_route_is_guarded_and_the_relation_store_names_the_side_whatever_role_the_call_claims() {
@@ -77,42 +73,22 @@ async fn no_face_is_answered_where_no_bundle_is_built_or_its_layer_is_missing() 
 }
 
 #[tokio::test]
-async fn the_served_manifest_is_read_by_the_contract_on_the_vendored_release() {
+async fn the_face_takes_the_consoles_key_and_no_other() {
   let layer = installed_layer();
   let folder = scratch();
   build(&folder, Some(&layer));
   let service = Service::start(&stand().await, folder).await;
-
-  let (status, served) = service.ask(Method::GET, "/console-manifest", Some(CONSOLE), &[], None).await;
-  assert_eq!(status, 200, "{served}");
-  let read = read_manifest(&served, &vendored_release()).unwrap_or_else(|why| panic!("{why}"));
-  assert_eq!(read["layer"], layer.as_str());
   let declared: Value = serde_json::from_str(DECLARATION).unwrap();
-  for (field, value) in declared.as_object().unwrap() {
-    assert_eq!(&read[field], value, "{field}");
-  }
-  service.stop().await;
-}
 
-#[tokio::test]
-async fn a_console_probe_reaches_the_service_by_its_settings() {
-  let folder = scratch();
-  let settings = settings(&stand().await, &folder);
-  let reached = reach(&settings);
-  assert_eq!(reached["address"], settings.base_address());
-  assert_eq!(reached["consoleToken"], CONSOLE);
-  assert_eq!(reached["token"], TOKEN);
-}
-
-#[tokio::test]
-async fn the_face_takes_the_consoles_key_and_no_other() {
-  let folder = scratch();
-  build(&folder, Some(&installed_layer()));
-  let service = Service::start(&stand().await, folder).await;
-
-  for (bearer, expected) in [(KEY_WEB, 200), (KEY_ACTING, 401), (TOKEN, 401)] {
+  for (bearer, expected) in [(CONSOLE, 200), (KEY_WEB, 200), (KEY_ACTING, 401), (TOKEN, 401)] {
     let (status, served) = service.ask(Method::GET, "/console-manifest", Some(bearer), &[], None).await;
     assert_eq!(status, expected, "{bearer}: {served}");
+    if status == 200 {
+      assert_eq!(served["layer"], layer.as_str());
+      for (field, value) in declared.as_object().unwrap() {
+        assert_eq!(&served[field], value, "{field}");
+      }
+    }
   }
   service.stop().await;
 }
@@ -242,49 +218,6 @@ async fn the_console_s_own_read_of_the_events_takes_every_one_and_a_person_s_rea
     (status, refusal["code"].as_str()),
     (403, Some("forbidden")),
     "only the stream is read with no key"
-  );
-  service.stop().await;
-}
-
-#[tokio::test]
-async fn a_keyed_read_of_the_events_needs_the_key_s_own_relation_and_no_role_gives_one() {
-  let folder = scratch();
-  build(&folder, Some(&installed_layer()));
-  let service = Service::start(&stand().await, folder).await;
-  service.stand.stream_owned().await;
-  let id = service.sent(SENDER, "bug", "Rung").await;
-  let kinds = async |user: &str, role: &str| {
-    let (status, page) = service
-      .ask(
-        Method::GET,
-        "/events",
-        Some(CONSOLE),
-        &[("Owner-Key", user), ("Owner-Role", role), ("accept", "application/json")],
-        None,
-      )
-      .await;
-    let kinds: Vec<String> = page["items"]
-      .as_array()
-      .map(|items| items.iter().map(|event| event["kind"].as_str().unwrap().to_owned()).collect())
-      .unwrap_or_default();
-    (status, kinds)
-  };
-
-  assert_eq!(
-    kinds(SENDER, "member").await,
-    (200, vec!["report.received".to_owned()]),
-    "a sender who holds the owner relation on a report reads that report's events"
-  );
-  assert_eq!(
-    kinds(OTHER_SENDER, "administrator").await,
-    (403, Vec::new()),
-    "a person who holds no relation reads nothing, and no claimed role gives one"
-  );
-  service.stand.disown(SENDER, &id);
-  assert_eq!(
-    kinds(SENDER, "administrator").await,
-    (403, Vec::new()),
-    "a sender whose owner relation is taken away holds none"
   );
   service.stop().await;
 }

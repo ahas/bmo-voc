@@ -12,8 +12,8 @@
 `cargo test`(通过 testbed 运行)运行本 crate 唯一的测试框架 `tests/main.rs`：在回环端口上启动一个记录所收调用的账户服务
 替身(stand-in)，并在临时文件夹中放置 SQLite 文件和附件文件夹，验证以下内容：连同文件整体发送或整体被拒绝的报告；只有
 发送者本人和跨公司的开发者才能阅读的报告；带着历史记录在各状态间推进的报告；双方的回复；各方的未读计数；以内联或下载
-方式交付的附件；每位读者收到的事件；控制台界面的守卫，以及按客户端引入的发行版用 bmo-ui 自己的读取方式读出的清单；
-OpenAPI 文档；以及仓库自身的检查。
+方式交付的附件；每位读者收到的事件；控制台界面的守卫及其提供的清单；以及 OpenAPI 文档。仓库的语言和个人数据规则由
+`testbed.toml` 中声明的 testbed 快速检查负责。
 
 `client/` 包含自己的测试，在其中用 `bun test` 运行：四种语言(英语、韩语、日语和简体中文)的文案包在键和占位符上逐一
 一致，界面写入的每个键和 `docs/api.md` 的每个错误代码都存在于每个文案包中，源代码中没有韩语，以及 API 模块在服务替身上的
@@ -30,5 +30,5 @@ OpenAPI 文档；以及仓库自身的检查。
 | `tests/` | crate 唯一的测试框架及其所运行的对端替身 |
 | `.graph/` | 代码图的设置；其区域文件由 `bmo graph` 生成，不纳入版本控制 |
 
-根目录下有 Cargo 清单、`Cargo.lock`、`testbed.toml`、`install.toml`(在新机器上安装本单元所需的内容)、`rustfmt.toml`、
+根目录下有 Cargo 清单、`Cargo.lock`、`testbed.toml`、`language-ledger.json`、`install.toml`(在新机器上安装本单元所需的内容)、`rustfmt.toml`、
 `settings.toml`(编入二进制的默认值)、`CLAUDE.md`、`PERSONAL-DATA.md` 和 `LICENSE`。

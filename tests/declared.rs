@@ -86,7 +86,7 @@ async fn the_unit_declares_its_lines_under_its_key_asking_again_while_the_accoun
   let (address, declared) = accounts(vec![503, 500]).await;
   let mut settings = settings(&stand().await, &folder);
   settings.accounts.address = address;
-  keep_key(&folder, "voc", "key-voc");
+  keep_key(&folder, "key-voc");
 
   declare(&settings, Duration::ZERO).await.expect("the third ask is taken");
 
@@ -110,7 +110,7 @@ async fn a_refused_declaration_and_a_unit_with_no_key_ask_no_further() {
   assert!(declare(&settings, Duration::ZERO).await.is_err_and(|why| why.contains("key")));
   assert!(declared.lock().unwrap().is_empty());
 
-  keep_key(&folder, "voc", "key-voc");
+  keep_key(&folder, "key-voc");
 
   assert!(declare(&settings, Duration::ZERO).await.is_err_and(|why| why.contains("400")));
   assert_eq!(declared.lock().unwrap().len(), 1);

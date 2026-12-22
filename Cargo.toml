@@ -51,14 +51,6 @@ tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "
 # The account service's settings file under the data root, `env/web.toml`.
 toml = { version = "0.8.23", default-features = false, features = ["parse"] }
 
-[dev-dependencies]
-# The README's folder table, read by the repository's checks.
-pulldown-cmark = { version = "0.13.6", default-features = false }
-# The personal-data forms the repository's check reads.
-regex = "1.13.1"
-# The service's unit file, read in its INI shape by the repository's checks.
-rust-ini = "0.21"
-
 [[test]]
 name = "main"
 path = "tests/main.rs"

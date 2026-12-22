@@ -67,7 +67,7 @@ async fn an_account_service_call_carries_the_key_first_and_drops_it_where_refuse
   let sent = |key: &str| (PEER_TOKEN.to_owned(), key.to_owned());
 
   assert_eq!(call().await, [sent("")], "with no key");
-  keep_key(&folder, "voc", KEY);
+  keep_key(&folder, KEY);
   assert_eq!(call().await, [sent(KEY)]);
   *heard.refuses_key.lock().unwrap() = true;
   assert_eq!(call().await, [sent(KEY), sent("")], "refused");
@@ -78,7 +78,7 @@ async fn an_account_service_call_carries_the_key_first_and_drops_it_where_refuse
 async fn a_notice_goes_to_the_receiver_under_the_key_first_and_under_the_token_where_it_is_refused() {
   let stand = stand().await;
   let folder = scratch();
-  keep_key(&folder, "voc", KEY);
+  keep_key(&folder, KEY);
   let service = Service::start(&stand, folder).await;
   service.sent(SENDER, "bug", "Keyed").await;
 

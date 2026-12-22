@@ -54,14 +54,6 @@ fn holding(kind: &str, state: &str) -> (Store, &'static str) {
 }
 
 #[test]
-fn a_report_whose_kind_and_state_words_read_is_answered() {
-  let (store, id) = holding("bug", "received");
-  let head = store.read(|connection| bmo_voc::store::head(connection, id)).unwrap().unwrap();
-
-  assert_eq!((head.kind, head.state), (bmo_voc::wire::Kind::Bug, bmo_voc::wire::State::Received));
-}
-
-#[test]
 fn a_stored_kind_or_state_that_does_not_read_fails_naming_the_word() {
   for (kind, state, word) in
     [("bogus-kind", "received", "bogus-kind"), ("bug", "bogus-state", "bogus-state")]

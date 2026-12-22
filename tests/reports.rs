@@ -8,8 +8,8 @@ use reqwest::Method;
 use serde_json::{Value, json};
 
 use crate::support::{
-  Call, LONE_SENDER, MAKER, MAX_BYTES, MAX_FILES, OTHER_SENDER, SENDER, Service, TOKEN, Upload, file,
-  owner_tuple, refusal, report, scratch, stand, store_file,
+  CONSOLE, Call, LONE_SENDER, MAKER, MAX_BYTES, MAX_FILES, OTHER_SENDER, SENDER, Service, TOKEN, Upload,
+  file, owner_tuple, refusal, report, scratch, stand, store_file,
 };
 
 /// A form sent and the refusal it gets: its `report` part, its files, and the status and code.
@@ -237,6 +237,14 @@ async fn what_a_sender_reaches_is_their_owner_relation_and_an_unanswered_relatio
   service.stand.fail_relations(false);
   let (_, inbox) = service.maker(MAKER, Method::GET, "/reports", None).await;
   assert_eq!(inbox["items"].as_array().map(Vec::len), Some(2), "the refused report is not kept");
+
+  let events = async || {
+    let headers = [("Owner-Key", SENDER), ("Owner-Role", "administrator"), ("accept", "application/json")];
+    service.ask(Method::GET, "/events", Some(CONSOLE), &headers, None).await.0
+  };
+  assert_eq!(events().await, 200);
+  service.stand.disown(SENDER, &kept);
+  assert_eq!(events().await, 403, "a sender whose every owner relation is taken away reads no event");
   service.stop().await;
 }
 
