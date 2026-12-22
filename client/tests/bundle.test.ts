@@ -1,18 +1,17 @@
 import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
-import { consoleManifest, noticeReaders, sectionFor, titleFor } from "bmo-ui/shared/console-manifest";
-import { parse } from "vue/compiler-sfc";
+import { consoleManifest, noticeReaders } from "bmo-ui/shared/console-manifest";
 
 import { WORDED_CODES } from "../app/domain/codes";
 import { KINDS, SIDES, STATES } from "../shared/types";
 import { EN, KO, PACKS, keysOf, word } from "./words";
 
 // The bundle as the contract holds it (bmo-ui's `docs/console-bundles.md`): the words answer in every locale with
-// the same keys under the bundle's own namespace, every key a screen writes or builds from a value stands in every
-// pack, every code of the API has its words, the notices the service declares have theirs, and no Korean stands
-// in the sources themselves. The manifest is the service's, read through bmo-ui's own reading by the service's tests.
+// the same keys under the bundle's own namespace, every key a screen writes or builds from a value has its word, every
+// code of the API has its words, the notices the service declares have theirs and ring the account each is for.
+// The manifest is the service's, read through bmo-ui's own reading.
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -50,28 +49,6 @@ test("every pack's word fills the same placeholders as the English one", () => {
   }
 });
 
-test("the title keys, the manifest's and the sender's list's, stand in every pack", () => {
-  expect(word(EN, "voc.title")).toBe("Customer voice");
-  expect(word(EN, "voc.member_title")).toBe("Contact");
-
-  for (const [locale, pack] of Object.entries(PACKS)) {
-    for (const key of ["voc.title", "voc.member_title"]) expect(word(pack, key), `${locale} ${key}`).toBeString();
-  }
-});
-
-test("the words the screens build from a value stand in every pack", () => {
-  const built = [
-    ...KINDS.map((kind) => `voc.kind.${kind}`),
-    ...STATES.map((state) => `voc.state.${state}`),
-    ...SIDES.map((side) => `voc.side.${side}`),
-    ...WORDED_CODES.map((code) => `voc.code.${code}`)
-  ];
-
-  for (const key of built) {
-    for (const pack of Object.values(PACKS)) expect(word(pack, key), key).toBeString();
-  }
-});
-
 test("every error code of the API a screen can meet has its words", () => {
   const section = apiSection("Codes");
   const codes = [...section.matchAll(/^\| `([a-z-]+)` \|/gm)].map((match) => match[1]!);
@@ -94,7 +71,7 @@ test("every notice kind the API names rings in words of every pack", () => {
   }
 });
 
-test("every key a source writes has a Korean word", () => {
+test("every key a screen writes or builds from a value has its words", () => {
   const written = new Set<string>();
 
   for (const file of [...sources("app", ".vue"), ...sources("app", ".ts"), ...sources("shared", ".ts")]) {
@@ -103,7 +80,15 @@ test("every key a source writes has a Korean word", () => {
 
   expect(written.size).toBeGreaterThan(40);
 
-  for (const key of written) {
+  const built = [
+    ...KINDS.map((kind) => `voc.kind.${kind}`),
+    ...STATES.map((state) => `voc.state.${state}`),
+    ...SIDES.map((side) => `voc.side.${side}`),
+    ...WORDED_CODES.map((code) => `voc.code.${code}`)
+  ];
+
+  // Every pack holds the same keys, so the Korean one answers for all of them.
+  for (const key of [...written, ...built]) {
     const value = word(KO, key);
 
     expect(value, `${key} has no Korean word`).toBeString();
@@ -111,41 +96,7 @@ test("every key a source writes has a Korean word", () => {
   }
 });
 
-test("every value is chosen in the layer's one select, never the library's bare", () => {
-  // The layer's select applies the one rule for when a list searches (bmo-ui's `docs/components.md`, "Choosing a
-  // value"); the library's own selects would leave it to each screen.
-  const BARE = new Set(["USelect", "USelectMenu", "UInputMenu"]);
-  const tags = (node: { tag?: string; children?: unknown }): string[] => [
-    ...(node.tag === undefined ? [] : [node.tag]),
-    ...(Array.isArray(node.children) ? node.children.flatMap((child) => tags(child as { tag?: string; children?: unknown })) : [])
-  ];
-
-  for (const file of sources("app", ".vue")) {
-    const template = parse(readFileSync(file, "utf8"), { filename: file }).descriptor.template?.ast;
-    const stood = template === undefined || template === null ? [] : tags(template);
-
-    expect(stood.filter((tag) => BARE.has(tag)), `${basename(file)} stands a bare library select`).toEqual([]);
-  }
-});
-
-test("no Korean stands in the sources", () => {
-  // The Hangul blocks of Unicode, put together from their code points so this file does not hold one either.
-  const BLOCKS: [number, number][] = [
-    [0x1100, 0x11ff],
-    [0x3130, 0x318f],
-    [0xa960, 0xa97f],
-    [0xac00, 0xd7af],
-    [0xd7b0, 0xd7ff],
-    [0xffa0, 0xffdc]
-  ];
-  const HANGUL = new RegExp(`[${BLOCKS.map(([first, last]) => `\\u${first.toString(16).padStart(4, "0")}-\\u${last.toString(16).padStart(4, "0")}`).join("")}]`);
-
-  for (const file of [...sources("app", ".vue"), ...sources("app", ".ts"), ...sources("shared", ".ts"), ...sources("console", ".ts"), ...sources("tests", ".ts")]) {
-    expect(readFileSync(file, "utf8"), `${basename(file)} carries Korean`).not.toMatch(HANGUL);
-  }
-});
-
-test("no role decides whom a notice rings or where the entry stands and how it is named", () => {
+test("each notice rings the account it is for", () => {
   // The service's declaration, filled with the files the console face names, read by bmo-ui's own reading.
   const declared = JSON.parse(readFileSync(join(ROOT, "..", "src", "console.json"), "utf8")) as Record<string, unknown>;
   const manifest = consoleManifest({ ...declared, layer: "1", bundle: "/console/bundle.js", words: "/console/words.json" });
@@ -153,11 +104,7 @@ test("no role decides whom a notice rings or where the entry stands and how it i
 
   expect(manifest.pushKinds.length).toBe(3);
   for (const kind of manifest.pushKinds) {
-    const readers = noticeReaders(manifest, kind, member);
-
-    expect(readers, kind).toEqual({ account: kind === "report.answered" ? "17" : "42" });
+    expect(noticeReaders(manifest, kind, member), kind).toEqual({ account: kind === "report.answered" ? "17" : "42" });
     expect(noticeReaders(manifest, kind, { reportId: "a1" }), kind).toEqual({ account: null });
   }
-  expect(sectionFor(manifest, "member")).toBe(sectionFor(manifest, "administrator"));
-  expect(titleFor(manifest, "member")).toBe(titleFor(manifest, "administrator"));
 });

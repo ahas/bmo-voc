@@ -46,5 +46,6 @@ histories, their replies and each side's read marks — in its own SQLite store 
   of its own.
 - **The console bundle keeps to the console plugin contract** (bmo-ui `docs/console-bundles.md`): its screens read
   this unit's API through the console's relay and nothing else.
-- **The screens are held in a browser** by `client/tests/browser/`, over the bundle's dev host and a stand-in of the
-  service: what is drawn and reachable at a desktop's width and a phone's, never a component's state.
+- **A browser test** stands only for a flow whose break does serious harm (login, rights, secrets, sending, saving,
+  deleting), runs once at one width, and lives in `client/tests/browser/` over the bundle's dev host and a stand-in of
+  the service; everything else is held by a test that starts no browser.
