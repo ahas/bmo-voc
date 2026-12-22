@@ -60,8 +60,7 @@ async fn an_account_service_call_carries_the_key_first_and_drops_it_where_refuse
   };
   let call = async || {
     let reach = peers::accounts(&settings).unwrap();
-    let http = peers::http(&reach.address).unwrap();
-    peers::holds(&http, &reach, &relation).await.unwrap();
+    reach.holds(&relation).await.unwrap();
     std::mem::take(&mut *heard.heard.lock().unwrap())
   };
   let sent = |key: &str| (PEER_TOKEN.to_owned(), key.to_owned());

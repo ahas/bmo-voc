@@ -100,10 +100,9 @@ fn event_of(head: &Head) -> ReportEvent {
 }
 
 /// What the account service calls the writer of an act.
-async fn writer_name(app: &App, caller: &Caller, user: &str) -> Answer<String> {
+async fn writer_name(app: &App, user: &str) -> Answer<String> {
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address).map_err(upstream)?;
-  peers::name(&http, &reach, caller, user).await.map_err(upstream)
+  reach.name(user).await.map_err(upstream)
 }
 
 /// A body of markdown held to its bounds: something besides blanks, at most 20,000 characters.
@@ -290,9 +289,8 @@ pub(super) async fn send(
   let (kind, report) = written(part)?;
 
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address).map_err(upstream)?;
-  let name = peers::name(&http, &reach, &caller, &user).await.map_err(upstream)?;
-  let company = peers::company(&http, &reach, &caller, &user).await.map_err(upstream)?;
+  let name = reach.name(&user).await.map_err(upstream)?;
+  let company = reach.company(&user).await.map_err(upstream)?;
 
   let files: Vec<(Attachment, Bytes)> = uploads
     .into_iter()
@@ -322,7 +320,7 @@ pub(super) async fn send(
   // The sender owns the report from the moment it stands, so the relation is written first; a report that
   // does not come to stand takes it away again.
   let owned = access::ownership(&sent.sender.user, &sent.id);
-  peers::write(&http, &reach, &owned).await.map_err(upstream)?;
+  reach.write(&owned).await.map_err(upstream)?;
   let folder = &app.settings.store.files;
   let kept = match keep_files(folder, &files).await {
     Ok(()) => app.store.transact(|transaction| store::insert_report(transaction, &sent)),
@@ -331,7 +329,7 @@ pub(super) async fn send(
   if let Err(why) = kept {
     let paths: Vec<PathBuf> = files.iter().map(|(attachment, _)| folder.join(&attachment.id)).collect();
     drop_files(&paths).await;
-    if let Err(fault) = peers::remove(&http, &reach, &owned).await {
+    if let Err(fault) = reach.remove(&owned).await {
       eprintln!(
         "bmo-voc: the owner of report {} that did not stand was not taken away: {fault}",
         sent.id
@@ -425,7 +423,7 @@ pub(super) async fn reply(
   let written: NewReply = body(&bytes)?;
   markdown("A reply's body", &written.body)?;
   let head = readable(app, &caller, &id).await?;
-  let name = writer_name(app, &caller, &user).await?;
+  let name = writer_name(app, &user).await?;
   // A sender's reply is told to the makers, read before it is written.
   let makers = if caller.side == Side::Sender { access::makers(app).await? } else { Vec::new() };
   let reply = Reply {
@@ -465,7 +463,7 @@ pub(super) async fn move_state(
   let head = readable(app, &caller, &id).await?;
   // The state it stands in already changes nothing, so no writer's name is asked for.
   if head.state != state {
-    let name = writer_name(app, &caller, &user).await?;
+    let name = writer_name(app, &user).await?;
     let by = Person { user, name };
     let moved = app
       .store

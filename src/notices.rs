@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::app::App;
 use crate::declared;
-use crate::peers::{Reach, address, http, under_key};
+use crate::peers::{Reach, address, under_key};
 use crate::settings::Settings;
 use crate::store::Sent;
 
@@ -44,11 +44,9 @@ pub fn receiver(settings: &Settings) -> Result<Reach, String> {
       format!("the receiver's {variable} is set neither in the settings nor in {}", file.display())
     })
   };
-  Ok(Reach {
-    address: address(&named(&settings.receiver.address, ADDRESS_VARIABLE)?),
-    token: named(&settings.receiver.token, TOKEN_VARIABLE)?,
-    key: declared::own_key(settings).ok(),
-  })
+  let address = address(&named(&settings.receiver.address, ADDRESS_VARIABLE)?);
+  let token = named(&settings.receiver.token, TOKEN_VARIABLE)?;
+  Reach::new(address, token, declared::own_key(settings).ok()).map_err(|fault| fault.to_string())
 }
 
 /// The value `variable` is assigned in the env file at `path`: the text after the first `=` of the line whose key
@@ -130,21 +128,10 @@ async fn answered(reach: &Reach, request: reqwest::RequestBuilder) -> Result<Opt
   Ok(Some(serde_json::from_str(&text).unwrap_or(Value::Null)))
 }
 
-/// An address under the receiver's, each segment encoded as one.
-fn under(reach: &Reach, segments: &[&str]) -> Result<reqwest::Url, String> {
-  let mut url = reqwest::Url::parse(&reach.address).map_err(|why| format!("{}: {why}", reach.address))?;
-  url
-    .path_segments_mut()
-    .map_err(|()| format!("{} takes no path", reach.address))?
-    .pop_if_empty()
-    .extend(segments);
-  Ok(url)
-}
-
 /// The private room of `account`; none where it keeps none.
-async fn private_room(reach: &Reach, http: &reqwest::Client, account: &str) -> Result<Option<i64>, String> {
+async fn private_room(reach: &Reach, account: &str) -> Result<Option<i64>, String> {
   let Some(found) =
-    answered(reach, http.get(under(reach, &["accounts", account, "private-room"])?)).await?
+    answered(reach, reach.client.get(reach.url(&["accounts", account, "private-room"], "")?)).await?
   else {
     return Ok(None);
   };
@@ -159,11 +146,10 @@ async fn private_room(reach: &Reach, http: &reqwest::Client, account: &str) -> R
 /// the receiver does not take it in, is told nowhere and the log says so.
 async fn queued(app: &App, sent: &Sent, makers: Vec<String>) -> Result<(), String> {
   let reach = receiver(&app.settings)?;
-  let http = http(&reach.address).map_err(|fault| fault.to_string())?;
   let kind = format!("{CODE}:{}", sent.id);
   let mut rooms: Vec<i64> = Vec::new();
   for maker in makers {
-    let room = match private_room(&reach, &http, &maker).await {
+    let room = match private_room(&reach, &maker).await {
       Ok(Some(room)) => room,
       Ok(None) => {
         eprintln!("bmo-voc: report {} was not told to {maker}, who keeps no private room", sent.id);
@@ -186,8 +172,8 @@ async fn queued(app: &App, sent: &Sent, makers: Vec<String>) -> Result<(), Strin
       "summary": kind,
       "publisher": PUBLISHER,
     });
-    let posted = match under(&reach, &["instructions"]) {
-      Ok(url) => match answered(&reach, http.post(url).json(&instruction)).await {
+    let posted = match reach.url(&["instructions"], "") {
+      Ok(url) => match answered(&reach, reach.client.post(url).json(&instruction)).await {
         Ok(Some(_)) => Ok(()),
         Ok(None) => Err("the receiver answered 404".to_owned()),
         Err(why) => Err(why),

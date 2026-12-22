@@ -94,15 +94,8 @@ pub async fn own_every_report(app: Arc<App>) {
       return;
     }
   };
-  let http = match peers::http(&reach.address) {
-    Ok(http) => http,
-    Err(fault) => {
-      eprintln!("bmo-voc: the reports' owners were not written: {fault}");
-      return;
-    }
-  };
   for (report, sender) in reports {
-    if let Err(fault) = peers::write(&http, &reach, &ownership(&sender, &report)).await {
+    if let Err(fault) = reach.write(&ownership(&sender, &report)).await {
       eprintln!("bmo-voc: the owner of report {report} was not written: {fault}");
       continue;
     }
@@ -142,14 +135,7 @@ pub async fn own_the_stream(app: Arc<App>) {
       return;
     }
   };
-  let http = match peers::http(&reach.address) {
-    Ok(http) => http,
-    Err(fault) => {
-      eprintln!("bmo-voc: the event stream's owner was not written: {fault}");
-      return;
-    }
-  };
-  while let Err(fault) = peers::write(&http, &reach, &stream_ownership()).await {
+  while let Err(fault) = reach.write(&stream_ownership()).await {
     eprintln!("bmo-voc: the event stream's owner was not written, to be tried again: {fault}");
     tokio::time::sleep(REWRITE).await;
   }
@@ -185,16 +171,14 @@ pub async fn reads(app: &App, caller: &Caller, reports: &[String]) -> Answer<Vec
     return Ok(vec![true; reports.len()]);
   };
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address).map_err(upstream)?;
   let asked: Vec<Relation> = reports.iter().map(|report| ownership(user, report)).collect();
-  peers::hold(&http, &reach, &asked).await.map_err(upstream)
+  reach.hold(&asked).await.map_err(upstream)
 }
 
 /// The makers: the users holding the maker's relation on the platform. An unanswered read refuses the request.
 pub async fn makers(app: &App) -> Answer<Vec<String>> {
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address).map_err(upstream)?;
-  peers::holders(&http, &reach, MAKER, PLATFORM).await.map_err(upstream)
+  reach.holders(MAKER, PLATFORM).await.map_err(upstream)
 }
 
 /// Whether the caller reads one report.
@@ -291,8 +275,7 @@ pub async fn key_holds(
   person: Option<&str>,
 ) -> Answer<bool> {
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address).map_err(upstream)?;
-  let asked = |person| peers::caller_holds(&http, &reach, key, relation, object, person);
+  let asked = |person| reach.caller_holds(key, relation, object, person);
   let held = match person.map(user_subject) {
     None => asked(None).await,
     // The person's own check never reads the unit's line, so the unit's is asked beside it.
@@ -316,8 +299,7 @@ pub async fn event_reader(app: &App, headers: &HeaderMap) -> Answer<Caller> {
   if credential(app, headers)? == Credential::Console && !headers.contains_key("owner-key") {
     let refused = || ApiError::forbidden("The platform holds no read of this service's events.");
     let reach = peers::accounts(&app.settings).map_err(|_| refused())?;
-    let http = peers::http(&reach.address).map_err(|_| refused())?;
-    if !peers::holds(&http, &reach, &stream_reading()).await.unwrap_or(false) {
+    if !reach.holds(&stream_reading()).await.unwrap_or(false) {
       return Err(refused());
     }
     return Ok(Caller {
@@ -360,13 +342,12 @@ pub async fn caller(app: &App, headers: &HeaderMap) -> Answer<Caller> {
     )));
   }
   let reach = peers::accounts(&app.settings).map_err(upstream)?;
-  let http = peers::http(&reach.address).map_err(upstream)?;
   let platform = Relation {
     subject: user_subject(key),
     relation: MAKER,
     object: PLATFORM.to_owned(),
   };
-  let maker = peers::holds(&http, &reach, &platform).await.map_err(upstream)?;
+  let maker = reach.holds(&platform).await.map_err(upstream)?;
   Ok(Caller {
     user: Some(key.to_owned()),
     side: if maker { Side::Maker } else { Side::Sender },
