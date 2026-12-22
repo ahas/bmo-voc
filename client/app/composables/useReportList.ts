@@ -11,7 +11,7 @@ import type { ReportFilter, ReportSummary } from "../../shared/types";
 // way back from a report — stands at once as it was left and is read again under it.
 
 /** One page, the service's own default. */
-export const PAGE = 50;
+const PAGE = 50;
 /** The most one read asks for, the service's own ceiling. */
 const MOST = 200;
 

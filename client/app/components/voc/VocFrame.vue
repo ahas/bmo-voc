@@ -22,7 +22,7 @@
           <IconButton :label="$t('voc.action.refresh')" icon="i-material-symbols-refresh" :loading="props.refreshing" @click="emit('refresh')" />
         </div>
 
-        <slot name="actions" :short="short" />
+        <slot name="actions" />
       </ToolBar>
 
       <slot name="body" />

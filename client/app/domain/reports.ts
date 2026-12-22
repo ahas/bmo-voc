@@ -9,6 +9,11 @@ export function oneOf<T extends string>(value: unknown, words: readonly T[]): T 
   return typeof value === "string" && (words as readonly string[]).includes(value) ? (value as T) : undefined;
 }
 
+/** The console path a report opens at. */
+export function reportPath(id: string): string {
+  return `/voc/${encodeURIComponent(id)}`;
+}
+
 /** Whether an attachment is a picture a browser shows, which the screen draws as a thumbnail. */
 export function isPicture(attachment: Pick<Attachment, "type">): boolean {
   return (PICTURE_TYPES as readonly string[]).includes(attachment.type.toLowerCase());

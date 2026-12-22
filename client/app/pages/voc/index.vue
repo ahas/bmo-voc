@@ -48,7 +48,7 @@
         <div v-if="maker && !narrow" class="flex min-h-0 flex-1 flex-col">
           <DataTableSkeleton v-if="!list.read.value && failure === null" layout="fill" :headers="columns.map((column) => String(column.header ?? ''))" :rows="5" :label="$t('voc.status.list_loading')" />
 
-          <EmptyList v-else-if="list.read.value && list.items.value.length === 0" :words="filtering ? $t('voc.message.inbox_no_match') : $t('voc.message.inbox_empty')" />
+          <EmptyList v-else-if="list.read.value && list.items.value.length === 0" :words="emptyWords" />
 
           <DataTable v-else-if="list.read.value" :data="list.items.value" :columns="columns" layout="fill" selectable :row-key="(row: ReportSummary) => row.id" @select="(row: ReportSummary) => open(row)">
             <template #state-cell="{ row }">
@@ -64,7 +64,7 @@
 
             <template #title-cell="{ row }">
               <span class="flex min-h-12 max-w-[32rem] min-w-0 items-center px-2">
-                <NuxtLink :to="placeOf(row.original)" class="truncate text-highlighted hover:underline" :class="row.original.unread ? 'font-semibold' : ''" @click.stop>{{ row.original.title }}</NuxtLink>
+                <NuxtLink :to="reportPath(row.original.id)" class="truncate text-highlighted hover:underline" :class="row.original.unread ? 'font-semibold' : ''" @click.stop>{{ row.original.title }}</NuxtLink>
               </span>
             </template>
 
@@ -96,17 +96,10 @@
         <!-- A sender's reports, and the maker's on a phone: a list of rows, the next page at its end. -->
         <div v-else class="min-h-0 flex-1 overflow-y-auto pb-(--bmo-create-room)">
           <ContentSkeleton v-if="!list.read.value && failure === null" :rows="4" list-class="flex flex-col" :label="$t('voc.status.list_loading')">
-            <div class="flex min-h-14 items-center gap-3 border-b border-default py-2 ps-3 pe-4">
-              <SkeletonBar class="size-5 rounded-full" />
-              <SkeletonBar class="size-5 rounded-full" />
-              <div class="flex min-w-0 flex-1 flex-col">
-                <SkeletonLine size="base" width="w-48" />
-                <SkeletonLine width="w-32" />
-              </div>
-            </div>
+            <ReportRowSkeleton />
           </ContentSkeleton>
 
-          <EmptyList v-else-if="list.read.value && list.items.value.length === 0" :words="maker ? (filtering ? $t('voc.message.inbox_no_match') : $t('voc.message.inbox_empty')) : $t('voc.message.sender_empty')" />
+          <EmptyList v-else-if="list.read.value && list.items.value.length === 0" :words="emptyWords" />
 
           <template v-else-if="list.read.value">
             <ul class="flex flex-col" :aria-label="maker ? $t('voc.title') : $t('voc.member_title')">
@@ -116,14 +109,7 @@
             </ul>
 
             <NextPageFoot :more="list.more.value" :busy="list.reading.value" :next="list.next" :failed-words="failedWords" :loading-label="$t('voc.status.list_loading')" list-class="flex flex-col">
-              <div class="flex min-h-14 items-center gap-3 border-b border-default py-2 ps-3 pe-4">
-                <SkeletonBar class="size-5 rounded-full" />
-                <SkeletonBar class="size-5 rounded-full" />
-                <div class="flex min-w-0 flex-1 flex-col">
-                  <SkeletonLine size="base" width="w-48" />
-                  <SkeletonLine width="w-32" />
-                </div>
-              </div>
+              <ReportRowSkeleton />
             </NextPageFoot>
           </template>
         </div>
@@ -145,7 +131,6 @@ import DataTableSkeleton from "bmo-ui/app/components/DataTableSkeleton.vue";
 import IconButton from "bmo-ui/app/components/IconButton.vue";
 import NextPageFoot from "bmo-ui/app/components/NextPageFoot.vue";
 import SkeletonBar from "bmo-ui/app/components/SkeletonBar.vue";
-import SkeletonLine from "bmo-ui/app/components/SkeletonLine.vue";
 import { useNarrow } from "bmo-ui/app/domain/screen";
 import { formatDateClock } from "bmo-ui/app/domain/time";
 
@@ -153,13 +138,14 @@ import EmptyList from "../../components/voc/EmptyList.vue";
 import KindBadge from "../../components/voc/KindBadge.vue";
 import ReadFailure from "../../components/voc/ReadFailure.vue";
 import ReportRow from "../../components/voc/ReportRow.vue";
+import ReportRowSkeleton from "../../components/voc/ReportRowSkeleton.vue";
 import SendDialog from "../../components/voc/SendDialog.vue";
 import StateMark from "../../components/voc/StateMark.vue";
 import UnreadMark from "../../components/voc/UnreadMark.vue";
 import VocFrame from "../../components/voc/VocFrame.vue";
 import { useReportList } from "../../composables/useReportList";
 import { useVoc, useVocEvents } from "../../composables/useVoc";
-import { oneOf } from "../../domain/reports";
+import { oneOf, reportPath } from "../../domain/reports";
 import { KINDS, STATES } from "../../../shared/types";
 
 import type { TableColumn } from "@nuxt/ui";
@@ -196,6 +182,13 @@ const filter = computed<ReportFilter>(() => {
   return { kind: oneOf(route.query.kind, KINDS), state: oneOf(route.query.state, STATES), company };
 });
 const filtering = computed(() => Object.values(filter.value).some((value) => value !== undefined));
+
+// What the list says where it was read and holds nothing.
+const emptyWords = computed(() => {
+  if (!maker.value) return t("voc.message.sender_empty");
+
+  return filtering.value ? t("voc.message.inbox_no_match") : t("voc.message.inbox_empty");
+});
 
 const list = useReportList(() => filter.value);
 // Why a next page failed, in the words a region says in its own place.
@@ -234,8 +227,6 @@ const columns = computed<TableColumn<ReportSummary>[]>(() => [
   { id: "sent", header: t("voc.label.sent_at") }
 ]);
 
-const placeOf = (report: Pick<ReportSummary, "id">): string => `/voc/${encodeURIComponent(report.id)}`;
-
 function choose(key: FilterKey, value: string): void {
   const query = { ...route.query, [key]: value === "" ? undefined : value };
 
@@ -243,7 +234,7 @@ function choose(key: FilterKey, value: string): void {
 }
 
 function open(report: ReportSummary): void {
-  void router.push(placeOf(report));
+  void router.push(reportPath(report.id));
 }
 
 async function readCompanies(): Promise<void> {
@@ -267,7 +258,7 @@ async function refresh(): Promise<void> {
 
 function sent(report: Report): void {
   voc.told("voc.message.sent");
-  void router.push(placeOf(report));
+  void router.push(reportPath(report.id));
 }
 
 useVocEvents(() => {

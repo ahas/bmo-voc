@@ -4,7 +4,7 @@
        company where the maker reads it, its reply count and when it was sent. Where the row has the width these stand
        on one line in columns; a phone puts all but the title on a line under it. -->
   <NuxtLink
-    :to="`/voc/${encodeURIComponent(props.report.id)}`"
+    :to="reportPath(props.report.id)"
     class="flex min-h-14 min-w-0 items-center gap-3 border-b border-default py-2 ps-3 pe-4 transition-colors hover:bg-elevated active:bg-accented focus-inset"
     data-report-row
   >
@@ -37,6 +37,7 @@
 import { formatDateClock } from "bmo-ui/app/domain/time";
 
 import { STATE_LOOK, TONE_TEXT } from "../../domain/look";
+import { reportPath } from "../../domain/reports";
 
 import KindBadge from "./KindBadge.vue";
 import StateMark from "./StateMark.vue";

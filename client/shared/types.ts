@@ -123,7 +123,6 @@ export interface ReportFilter {
 /** A report's and a reply's bounds (`docs/api.md`, 「Reports」). */
 export const TITLE_MAX = 200;
 export const BODY_MAX = 20_000;
-export const FILE_NAME_MAX = 200;
 
 /** The picture types a browser shows, which the service answers inline. */
 export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;

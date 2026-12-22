@@ -2,8 +2,5 @@
   "name": "bmo-voc-dev-app",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "nuxt dev --port 3414"
-  }
+  "type": "module"
 }

@@ -103,7 +103,7 @@ const _useVoc = () => {
     return relayAddress(SERVICE, attachmentPath(reportId, attachmentId));
   }
 
-  return { api, me, meFailure, cameFrom, load, arrive, arrived, context, codeWords, readWords, failed, told, attachmentAddress };
+  return { api, me, meFailure, load, arrive, arrived, context, codeWords, readWords, failed, told, attachmentAddress };
 };
 
 export const useVoc = createAppComposable(_useVoc);
