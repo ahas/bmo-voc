@@ -5,6 +5,7 @@
 pub mod access;
 pub mod api;
 pub mod app;
+pub mod attach;
 pub mod console;
 pub mod declared;
 pub mod error;
@@ -67,7 +68,14 @@ pub async fn serve_on(
   };
   tokio::spawn(access::own_every_report(Arc::clone(&app)));
   tokio::spawn(access::own_the_stream(Arc::clone(&app)));
-  tokio::spawn(declared::keep_declared(Arc::clone(&app)));
+  let stated = Arc::clone(&app);
+  let address = attach::address_of(listener.local_addr().map_err(|why| why.to_string())?);
+  tokio::spawn(async move {
+    declared::keep_declared(Arc::clone(&stated)).await;
+    if let Err(why) = attach::announce(&stated.settings, &address, declared::PAUSE).await {
+      eprintln!("bmo-voc: the attachment was not stated: {why}");
+    }
+  });
   let stopping = Arc::clone(&app);
   // Both roads answer this router: the address configured, and the machine's socket beside its port.
   bmo_app_transport::serving(listener, router(Served { app, face }))

@@ -20,7 +20,7 @@ pub const RELATIONS: &str = include_str!("../relations.toml");
 /// How long the account service has to answer one declaration.
 const WAIT: Duration = Duration::from_secs(30);
 /// How long a declaration the account service did not take waits before it is made again.
-const PAUSE: Duration = Duration::from_secs(5);
+pub const PAUSE: Duration = Duration::from_secs(5);
 
 /// The lines of the unit's own `relations.toml`.
 pub fn lines() -> Result<Vec<Designed>, String> {
