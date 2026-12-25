@@ -101,5 +101,6 @@ impl Settings {
 /// The settings folder: the one the environment names, else the folder above the one holding the binary, a
 /// deployment's root.
 fn folder() -> Result<PathBuf, String> {
-  shared::folder(SETTINGS_FOLDER).map_err(|_| format!("the settings folder is set nowhere: set {SETTINGS_FOLDER}"))
+  shared::folder(SETTINGS_FOLDER)
+    .map_err(|_| format!("the settings folder is set nowhere: set {SETTINGS_FOLDER}"))
 }
