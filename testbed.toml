@@ -20,7 +20,7 @@ paths = ["client"]
 # ledger of the lines each file may hold, and the personal-data sweep holds every file to PERSONAL-DATA.md.
 quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "language", "personal-data"]
 language_ledger = "language-ledger.json"
-base_libraries = ["bmo-app-attach", "bmo-app-transport", "bmo-chain", "bmo-console-face", "bmo-ui"]
+base_libraries = ["bmo-app-attach", "bmo-app-events", "bmo-app-openapi", "bmo-app-service", "bmo-app-settings", "bmo-app-transport", "bmo-chain", "bmo-console-face", "bmo-ui"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]

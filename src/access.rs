@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use axum::extract::{Request, State};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, Method, header};
+use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use bmo_app_service::credential as shared_credential;
+pub use bmo_app_service::{Credential, header_text};
 
 use crate::app::App;
 use crate::error::ApiError;
@@ -185,43 +187,10 @@ pub async fn reads_one(app: &App, caller: &Caller, report: &str) -> Answer<bool>
   Ok(reads(app, caller, &[report.to_owned()]).await?.first().copied().unwrap_or(false))
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
-  headers
-    .get(header::AUTHORIZATION)?
-    .to_str()
-    .ok()?
-    .strip_prefix("Bearer ")
-    .map(str::trim)
-}
-
-/// A header's text, none where it is absent or blank.
-pub fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-  headers.get(name)?.to_str().ok().map(str::trim).filter(|value| !value.is_empty())
-}
-
-/// The credential a call came in under.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Credential {
-  /// The service token.
-  Service,
-  /// The console's credential.
-  Console,
-  /// Neither token: a unit's own key, which the account service answers for.
-  Key(String),
-}
-
 /// The call's credential; 401 where it carries none.
 pub fn credential(app: &App, headers: &HeaderMap) -> Answer<Credential> {
-  let given = bearer(headers).filter(|given| !given.is_empty()).ok_or_else(ApiError::unauthorized)?;
-  let server = &app.settings.server.token;
-  let console = &app.settings.console.token;
-  Ok(if !server.is_empty() && given == server {
-    Credential::Service
-  } else if !console.is_empty() && given == console {
-    Credential::Console
-  } else {
-    Credential::Key(given.to_owned())
-  })
+  shared_credential(headers, &app.settings.server.token, &app.settings.console.token)
+    .ok_or_else(ApiError::unauthorized)
 }
 
 /// Lets a call under a unit's key on to its route where the unit holds what the route asks; a call under a token,

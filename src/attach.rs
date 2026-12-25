@@ -1,9 +1,9 @@
 //! What this unit states of itself as it serves (bmo-app-sdk's `docs/attach.md`): where its screen is served.
 
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
+pub use bmo_app_attach::address_of;
 use bmo_app_attach::{Account, Offer};
 use serde_json::Value;
 
@@ -46,15 +46,6 @@ pub fn offer() -> Result<Offer, String> {
     removal: None,
     words: BTreeMap::new(),
   })
-}
-
-/// The address a service listening at `listening` states: one listening everywhere is called on the loopback.
-pub fn address_of(mut listening: SocketAddr) -> String {
-  if listening.ip().is_unspecified() {
-    listening.set_ip(Ipv4Addr::LOCALHOST.into());
-  }
-
-  format!("http://{listening}")
 }
 
 /// The attachment stated at `address` under the unit's key, asked again after `pause` while the account service

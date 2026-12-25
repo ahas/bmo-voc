@@ -36,23 +36,6 @@ fn the_account_service_is_found_in_the_data_roots_file_and_never_from_one_that_c
 }
 
 #[test]
-fn the_data_root_is_the_settings_else_the_home_and_otherwise_none() {
-  use std::path::Path;
-
-  use bmo_voc::settings::data_root_of;
-
-  assert_eq!(data_root_of(Path::new("/srv/bmo"), None).unwrap(), Path::new("/srv/bmo"));
-  assert_eq!(
-    data_root_of(Path::new(""), Some("/srv/tester".into())).unwrap(),
-    Path::new("/srv/tester/.local/share/bmo/data")
-  );
-  for home in [None, Some("".into())] {
-    let refused = data_root_of(Path::new(""), home).unwrap_err();
-    assert!(refused.contains("data_root") && refused.contains("HOME"), "{refused}");
-  }
-}
-
-#[test]
 fn a_receiver_env_file_that_stands_and_cannot_be_read_is_a_fault_naming_it() {
   let root = crate::support::scratch();
   std::fs::create_dir_all(root.join("env")).unwrap();

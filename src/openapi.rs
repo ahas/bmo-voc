@@ -4,7 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
+use bmo_app_openapi::{content, error_answer, path_parameter, query};
+use schemars::Schema;
 use schemars::generate::{SchemaGenerator, SchemaSettings};
 use serde_json::{Map, Value, json};
 
@@ -39,17 +40,8 @@ struct Route {
   codes: Vec<&'static str>,
 }
 
-fn error_answer(error: &Value, codes: &[&str]) -> Value {
-  let description = codes
-    .iter()
-    .map(|code| format!("`{code}`: {}", stated(code).1))
-    .collect::<Vec<_>>()
-    .join("\n");
-  json!({ "description": description, "content": { "application/json": { "schema": error } } })
-}
-
 impl Route {
-  fn operation(self, error: &Value) -> Value {
+  fn operation(self, error: &Schema) -> Value {
     let mut codes = vec!["unauthorized", "forbidden"];
     codes.extend(self.codes);
     codes.sort_by_key(|code| CODES.iter().position(|(name, ..)| name == code));
@@ -72,7 +64,7 @@ impl Route {
       responses.insert(status.to_string(), answer);
     }
     for (status, codes) in statuses {
-      responses.insert(status.to_string(), error_answer(error, &codes));
+      responses.insert(status.to_string(), error_answer(error, &codes, &CODES));
     }
     let mut operation = json!({
       "operationId": self.id,
@@ -89,46 +81,6 @@ impl Route {
     }
     operation
   }
-}
-
-fn content<T: JsonSchema>(g: &mut SchemaGenerator) -> Option<Value> {
-  Some(json!({ "application/json": { "schema": g.subschema_for::<T>() } }))
-}
-
-fn path_parameter(g: &mut SchemaGenerator, name: &str, description: &str) -> Value {
-  json!({
-    "name": name,
-    "in": "path",
-    "required": true,
-    "description": description,
-    "schema": g.subschema_for::<String>(),
-  })
-}
-
-fn query<Q: JsonSchema>(g: &mut SchemaGenerator) -> Vec<Value> {
-  let schema = Q::json_schema(g).to_value();
-  let required: Vec<&str> = schema["required"]
-    .as_array()
-    .map(|names| names.iter().filter_map(Value::as_str).collect())
-    .unwrap_or_default();
-  let Some(properties) = schema["properties"].as_object() else {
-    return Vec::new();
-  };
-  properties
-    .iter()
-    .map(|(name, property)| {
-      let mut parameter = json!({
-        "name": name,
-        "in": "query",
-        "required": required.contains(&name.as_str()),
-        "schema": property,
-      });
-      if let Some(description) = property.get("description") {
-        parameter["description"] = description.clone();
-      }
-      parameter
-    })
-    .collect()
 }
 
 /// The form a report is sent as: its `report` part, JSON, and a `files` part for each attachment.
@@ -350,7 +302,7 @@ pub fn openapi() -> Value {
     })
     .into_generator();
   let g = &mut generator;
-  let error = g.subschema_for::<WireError>().to_value();
+  let error = g.subschema_for::<WireError>();
   let mut tags: Vec<&str> = Vec::new();
   let mut paths = Map::new();
   for route in routes(g) {

@@ -9,9 +9,10 @@ use std::time::Duration;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
-use axum::response::sse::{Event as Sent, KeepAlive, Sse};
+use axum::response::sse::{KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
-use futures_util::{StreamExt, stream};
+use bmo_app_events::sent;
+use futures_util::StreamExt;
 
 use super::{Answer, MOST, PAGE, Served, query};
 use crate::access::{self, Caller, event_reader, header_text};
@@ -45,14 +46,6 @@ async fn reaches(app: &App, caller: &Caller, event: &StreamEvent) -> bool {
   }
 }
 
-fn sent(event: &StreamEvent) -> Sent {
-  Sent::default()
-    .event(event.kind.clone())
-    .id(event.id.to_string())
-    .json_data(event)
-    .unwrap_or_else(|_| Sent::default().comment("an event that did not render"))
-}
-
 fn gone() -> ApiError {
   ApiError::gone("The events after that number are no longer kept; read the reports again.")
 }
@@ -83,7 +76,7 @@ pub(super) async fn events(
       return Err(gone());
     }
     let mut seen: Vec<StreamEvent> = Vec::new();
-    for event in events.into_iter().filter(|event| kinded(event)) {
+    for event in events.into_iter().map(|record| record.event).filter(|event| kinded(event)) {
       if seen.len() > limit as usize {
         break;
       }
@@ -96,32 +89,8 @@ pub(super) async fn events(
     return Ok(Json(Page { items: seen, more }).into_response());
   }
   let reader = Arc::clone(&app);
-  let live = app.events.subscribe();
-  let backlog = match after {
-    Some(after) => {
-      let (events, was_gone) = app.events.after(after);
-      if was_gone {
-        return Err(gone());
-      }
-      events
-    }
-    None => Vec::new(),
-  };
-  let cursor = backlog.last().map(|event| event.id).or(after).unwrap_or_else(|| app.events.latest());
-  let live = stream::unfold((live, cursor), |(mut live, cursor)| async move {
-    loop {
-      match live.recv().await {
-        Ok(event) if event.id > cursor => {
-          let id = event.id;
-          return Some((event, (live, id)));
-        }
-        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-        Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
-      }
-    }
-  });
-  let events = stream::iter(backlog)
-    .chain(live)
+  let live = app.events.follow(after).ok_or_else(gone)?.map(|record| record.event);
+  let events = live
     .filter(move |event| std::future::ready(kinded(event)))
     .filter_map(move |event| {
       let app = Arc::clone(&reader);
