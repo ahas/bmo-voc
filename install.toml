@@ -49,13 +49,3 @@ files = "{{data_root}}/voc/files"
 address = "{{value.web.address}}"
 token = "{{token.web.server}}"
 """
-
-[[line]]
-file = "env/web-console.env"
-key = "VOC_ADDRESS"
-value = "http://127.0.0.1:{{port.voc.server}}"
-
-[[line]]
-file = "env/web-console.env"
-key = "VOC_TOKEN"
-value = "{{token.voc.console}}"
