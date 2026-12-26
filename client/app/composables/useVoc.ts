@@ -2,8 +2,9 @@ import { onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { relayAddress, relayCall } from "bmo-ui/app/domain/relay";
 import { useIsland } from "bmo-ui/app/domain/island";
+import { Refusal, Unreachable } from "bmo-ui/app/domain/relay-failure";
 
-import { Refusal, Unreachable, attachmentPath, createVocApi } from "../domain/api";
+import { attachmentPath, createVocApi } from "../domain/api";
 import { WORDED_CODES } from "../domain/codes";
 import { cameFromPath } from "../domain/reports";
 import { useVocStream } from "../domain/stream";
@@ -11,7 +12,7 @@ import { useVocStream } from "../domain/stream";
 import { createAppComposable } from "./shared";
 
 import type { RelayOptions } from "bmo-ui/app/domain/relay";
-import type { Call } from "../domain/api";
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 import type { VocStreamEvent } from "../domain/stream";
 import type { Context, Me } from "../../shared/types";
 

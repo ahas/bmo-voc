@@ -50,9 +50,9 @@ import SettingsDialog from "bmo-ui/app/components/SettingsDialog.vue";
 import SettingsSegment from "bmo-ui/app/components/SettingsSegment.vue";
 import { useOpenedWith } from "bmo-ui/app/domain/form-save";
 import { fileIcon } from "bmo-ui/app/domain/file-icons";
+import { Refusal } from "bmo-ui/app/domain/relay-failure";
 
 import { useVoc } from "../../composables/useVoc";
-import { Refusal } from "../../domain/api";
 import { sizeText } from "../../domain/reports";
 import { BODY_MAX, KINDS, TITLE_MAX } from "../../../shared/types";
 

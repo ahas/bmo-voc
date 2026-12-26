@@ -2,38 +2,13 @@
 // hands the call itself — through the console's relay in the browser (`composables/useVoc.ts`), to a stand-in in a
 // test — so this module names no address and no fetcher, and a screen never reaches another unit.
 
+import { sorted } from "bmo-ui/app/domain/relay-failure";
+
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 import type { Company, ListPage, Me, NewReport, Reply, Report, ReportFilter, ReportSummary, State } from "../../shared/types";
 
-export type Call = <T>(path: string, options?: { method?: "GET" | "POST" | "PUT"; body?: unknown; query?: Record<string, string> }) => Promise<T>;
-
-/** A call the service answered with a refusal: its status, its code (`docs/api.md`, 「Codes」) and the body it sent. */
-export class Refusal extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
-/** A call that never reached the voc service: the network, or a 503 saying the service could not be reached. */
-export class Unreachable extends Error {}
-
-// What the fetcher threw, sorted into a refusal, which names a fault of the call itself, and a call that never
-// landed. A 503 is the service not there to ask, never a fault of the call.
-function sorted(error: unknown): Error {
-  const failed = error as { response?: { status?: number }; status?: number; statusCode?: number; data?: Record<string, unknown> | null } | null;
-  const status = failed?.response?.status ?? failed?.statusCode ?? failed?.status;
-
-  if (typeof status === "number" && status > 0 && status !== 503) {
-    const data = failed?.data !== null && typeof failed?.data === "object" ? failed.data : {};
-
-    return new Refusal(status, typeof data.code === "string" ? data.code : "failed", typeof data.error === "string" ? data.error : String(status));
-  }
-
-  return new Unreachable(error instanceof Error ? error.message : String(error));
-}
+// A 503 is the service not there to ask, never a fault of the call.
+const UNREACHABLE = [503];
 
 const segment = (value: string): string => encodeURIComponent(value);
 
@@ -65,7 +40,7 @@ export function createVocApi(call: Call): VocApi {
     try {
       return await call<T>(path, options);
     } catch (error) {
-      throw sorted(error);
+      throw sorted(error, UNREACHABLE);
     }
   };
   const report = (reportId: string): string => `/reports/${segment(reportId)}`;

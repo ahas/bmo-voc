@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createFetch, ofetch } from "ofetch";
+import { Refusal, Unreachable } from "bmo-ui/app/domain/relay-failure";
 
-import { Refusal, Unreachable, attachmentPath, createVocApi } from "../app/domain/api";
+import { attachmentPath, createVocApi } from "../app/domain/api";
 
-import type { Call } from "../app/domain/api";
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 
 // The screens' calls over a stand-in of the voc service on a loopback port: each call at the path, method, query and
 // body the service's API writes, a report sent as its multipart parts, a refusal carrying its code, and a service
